@@ -4,9 +4,9 @@ use std::io::Read;
 use std::io::Write;
 use std::net::TcpListener;
 
+use anyhow::Result;
 use std::io::BufReader;
 use std::thread;
-use anyhow::Result;
 
 fn main() -> Result<()> {
     println!("Listening on 127.0.0.1:6379");
@@ -39,7 +39,8 @@ fn handle_connection(stream: &mut std::net::TcpStream) -> Result<()> {
         } else if text.contains("ECHO") {
             let echo = text.lines().into_iter().collect::<Vec<_>>()[4];
             stream.write(format!("${}\r\n{}\r\n", echo.len(), echo).as_bytes())?;
+        } else {
+            stream.write(b"+\r\n")?;
         }
-        stream.write(b"+\r\n")?;
     }
 }
