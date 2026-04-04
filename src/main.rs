@@ -5,6 +5,7 @@ use std::io::Write;
 use std::net::TcpListener;
 
 use std::io::BufReader;
+use std::thread;
 
 fn main() -> Result<(), std::io::Error> {
     // You can use print statements as follows for debugging, they'll be visible when running tests.
@@ -18,11 +19,15 @@ fn main() -> Result<(), std::io::Error> {
         match stream {
             Ok(mut stream) => {
                 println!("accepted new connection {}", &stream.peer_addr()?);
-                let mut buf = BufReader::new(&stream);
-                let mut line = String::new();
-                buf.read_line(&mut line)?;
-                println!("got {line}");
-                stream.write(b"+PONG\r\n").unwrap();
+                thread::spawn(move || {
+                    loop {
+                        let mut buf = BufReader::new(&stream);
+                        let mut line = String::new();
+                        buf.read_line(&mut line).unwrap();
+                        println!("got {line}");
+                        stream.write(b"+PONG\r\n").unwrap();
+                    }
+                });
             }
             Err(e) => {
                 println!("error: {}", e);
