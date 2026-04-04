@@ -18,13 +18,11 @@ fn main() -> Result<(), std::io::Error> {
         match stream {
             Ok(mut stream) => {
                 println!("accepted new connection {}", &stream.peer_addr()?);
-                loop {
-                    let mut buf = BufReader::new(&stream);
-                    let mut line = String::new();
-                    buf.read_line(&mut line)?;
-                    println!("got {line}");
-                    stream.write(b"+PONG\r\n").unwrap();
-                }
+                let mut buf = BufReader::new(&stream);
+                let mut line = String::new();
+                buf.read_line(&mut line)?;
+                println!("got {line}");
+                stream.write(b"+PONG\r\n").unwrap();
             }
             Err(e) => {
                 println!("error: {}", e);
