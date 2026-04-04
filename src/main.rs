@@ -1,6 +1,10 @@
 #![allow(unused_imports)]
+use std::io::BufRead;
+use std::io::Read;
 use std::io::Write;
 use std::net::TcpListener;
+
+use std::io::BufReader;
 
 fn main() -> Result<(), std::io::Error> {
     // You can use print statements as follows for debugging, they'll be visible when running tests.
@@ -13,8 +17,14 @@ fn main() -> Result<(), std::io::Error> {
     for stream in listener.incoming() {
         match stream {
             Ok(mut stream) => {
-                stream.write_all(b"+PONG\r\n")?;
-                println!("accepted new connection");
+                println!("accepted new connection {}", &stream.peer_addr()?);
+                loop {
+                    let mut buf = BufReader::new(&stream);
+                    let mut line = String::new();
+                    buf.read_line(&mut line)?;
+                    println!("got {line}");
+                    stream.write(b"+PONG\r\n").unwrap();
+                }
             }
             Err(e) => {
                 println!("error: {}", e);
