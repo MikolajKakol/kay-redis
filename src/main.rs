@@ -38,7 +38,7 @@ fn handle_connection(stream: &mut std::net::TcpStream) -> Result<()> {
             stream.write(b"+PONG\r\n")?;
         } else if text.contains("ECHO") {
             let echo = text.lines().into_iter().collect::<Vec<_>>()[4];
-            stream.write(format!("+{}\r\n", echo).as_bytes())?;
+            stream.write(format!("${}\r\n{}\r\n", echo.len(), echo).as_bytes())?;
         }
         stream.write(b"+\r\n")?;
     }
