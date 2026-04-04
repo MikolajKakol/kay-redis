@@ -1,0 +1,6 @@
+[
+  {
+    "label": "cargo run",
+    "command": "cargo run"
+  }
+]
