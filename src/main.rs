@@ -134,10 +134,14 @@ fn handle_connection(stream: &mut std::net::TcpStream) -> Result<()> {
         } else if text.contains("LPOP") {
             let command = text.lines().into_iter().collect::<Vec<_>>();
             let key = command[4];
-            let mut list = list_values.get(key).map(|f|f.to_owned()).unwrap_or_default();
-            let popped = list.pop_front();
-            if let Some(value) = popped {
-                stream.write(format!("${}\r\n{}\r\n", value.len(), value).as_bytes())?;
+            let list = list_values.get_mut(key);
+            if let Some(l) = list {
+                let popped = l.pop_front();
+                if let Some(value) = popped {
+                    stream.write(format!("${}\r\n{}\r\n", value.len(), value).as_bytes())?;
+                } else {
+                    stream.write(b"$-1\r\n")?;
+                }
             } else {
                 stream.write(b"$-1\r\n")?;
             }
