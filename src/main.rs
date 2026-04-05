@@ -115,12 +115,25 @@ fn handle_connection(stream: &mut std::net::TcpStream) -> Result<()> {
         } else if text.contains("LRANGE") {
             let command = text.lines().into_iter().collect::<Vec<_>>();
             let key = command[4];
-            let list = list_values.get(key).map(|f|f.to_owned()).unwrap_or_default();
-            
+            let list = list_values
+                .get(key)
+                .map(|f| f.to_owned())
+                .unwrap_or_default();
+
             let start: isize = command[6].parse().unwrap();
-            let start: usize = (if start < 0 { list.len() as isize + start } else { start }).max(0) as usize;
+            let start: usize = (if start < 0 {
+                list.len() as isize + start
+            } else {
+                start
+            })
+            .max(0) as usize;
             let end: isize = command[8].parse().unwrap();
-            let end: usize = (if end < 0 { list.len() as isize + end } else { end }).max(0) as usize;
+            let end: usize = (if end < 0 {
+                list.len() as isize + end
+            } else {
+                end
+            })
+            .max(0) as usize;
             let range = list.iter().skip(start).take((end - start + 1).max(0));
             stream.write(format!("*{}\r\n", range.len()).as_bytes())?;
             for item in range {
@@ -129,21 +142,38 @@ fn handle_connection(stream: &mut std::net::TcpStream) -> Result<()> {
         } else if text.contains("LLEN") {
             let command = text.lines().into_iter().collect::<Vec<_>>();
             let key = command[4];
-            let list = list_values.get(key).map(|f|f.to_owned()).unwrap_or_default();
+            let list = list_values
+                .get(key)
+                .map(|f| f.to_owned())
+                .unwrap_or_default();
             stream.write(format!(":{}\r\n", list.len()).as_bytes())?;
         } else if text.contains("LPOP") {
             let command = text.lines().into_iter().collect::<Vec<_>>();
             let key = command[4];
-            let list = list_values.get_mut(key);
-            if let Some(l) = list {
-                let popped = l.pop_front();
+            let list = list_values
+                .entry(key.to_string())
+                .or_insert(VecDeque::new());
+            let count = command.get(6);
+            if let Some(count) = count {
+                let mut items: Vec<String> = Vec::new();
+                
+                for _ in 0..count.parse::<usize>().unwrap_or(0) {
+                    if let Some(value) = list.pop_front() {
+                        items.push(value);
+                    }
+                }
+                
+                stream.write(format!("*{}\r\n", items.len()).as_bytes())?;
+                for item in items {
+                    stream.write(format!("${}\r\n{}\r\n", item.len(), item).as_bytes())?;
+                }
+            } else {
+                let popped = list.pop_front();
                 if let Some(value) = popped {
-                    stream.write(format!("${}\r\n{}\r\n", value.len(), value).as_bytes())?;
+                    write!(stream, "${}\r\n{}\r\n", value.len(), value)?;
                 } else {
                     stream.write(b"$-1\r\n")?;
                 }
-            } else {
-                stream.write(b"$-1\r\n")?;
             }
         } else {
             stream.write(b"+\r\n")?;
