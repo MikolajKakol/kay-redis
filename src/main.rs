@@ -98,8 +98,17 @@ fn handle_connection(stream: &mut std::net::TcpStream) -> Result<()> {
                 .filter(|(i, _)| i % 2 == 1)
                 .map(|(_, s)| s)
                 .for_each(|i| list.push(i.to_string()));
-            let res = format!(":{}\r\n", list.len());
-            stream.write(res.as_bytes())?;
+            stream.write(format!(":{}\r\n", list.len()).as_bytes())?;
+        } else if text.contains("LRANGE") {
+            let command = text.lines().into_iter().collect::<Vec<_>>();
+            let key = command[4];
+            let start: usize = command[6].parse().unwrap();
+            let end: usize = command[8].parse().unwrap();
+            let list = list_values.get(key).unwrap();
+            let range = list.iter().skip(start).take(end - start + 1);
+            for item in range {
+                stream.write(format!("${}\r\n{}\r\n", item.len(), item).as_bytes())?;
+            }
         } else {
             stream.write(b"+\r\n")?;
         }
