@@ -1,5 +1,6 @@
 #![allow(unused_imports)]
 use std::collections::HashMap;
+use std::collections::VecDeque;
 use std::io::BufRead;
 use std::io::Read;
 use std::io::Write;
@@ -36,7 +37,7 @@ struct EntryValue {
 
 fn handle_connection(stream: &mut std::net::TcpStream) -> Result<()> {
     let mut values: HashMap<String, EntryValue> = HashMap::new();
-    let mut list_values: HashMap<String, Vec<String>> = HashMap::new();
+    let mut list_values: HashMap<String, VecDeque<String>> = HashMap::new();
     loop {
         let mut buf: [u8; 1024] = [0u8; 1024];
         let read = stream.read(&mut buf).unwrap();
@@ -97,7 +98,19 @@ fn handle_connection(stream: &mut std::net::TcpStream) -> Result<()> {
                 .enumerate()
                 .filter(|(i, _)| i % 2 == 1)
                 .map(|(_, s)| s)
-                .for_each(|i| list.push(i.to_string()));
+                .for_each(|i| list.push_front(i.to_string()));
+            stream.write(format!(":{}\r\n", list.len()).as_bytes())?;
+        } else if text.contains("LPUSH") {
+            let command = text.lines().into_iter().collect::<Vec<_>>();
+            let key = command[4];
+            let list = list_values.entry(key.to_string()).or_default();
+            command
+                .into_iter()
+                .skip(5)
+                .enumerate()
+                .filter(|(i, _)| i % 2 == 1)
+                .map(|(_, s)| s)
+                .for_each(|i| list.push_back(i.to_string()));
             stream.write(format!(":{}\r\n", list.len()).as_bytes())?;
         } else if text.contains("LRANGE") {
             let command = text.lines().into_iter().collect::<Vec<_>>();
