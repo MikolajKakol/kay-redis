@@ -36,6 +36,7 @@ struct EntryValue {
 
 fn handle_connection(stream: &mut std::net::TcpStream) -> Result<()> {
     let mut values: HashMap<String, EntryValue> = HashMap::new();
+    let mut list_values: HashMap<String, Vec<String>> = HashMap::new();
     loop {
         let mut buf: [u8; 1024] = [0u8; 1024];
         let read = stream.read(&mut buf).unwrap();
@@ -51,9 +52,9 @@ fn handle_connection(stream: &mut std::net::TcpStream) -> Result<()> {
             let key = command[4].to_string();
             let value = command[6].to_string();
             let time = command.get(8); // PX/EX
-            let expiry =if let Some(&time) = time {
+            let expiry = if let Some(&time) = time {
                 let multiplier = if time == "PX" { 1 } else { 1000 };
-                 command
+                command
                     .get(10)
                     .map(|s| s.parse::<u64>())
                     .transpose()?
@@ -86,6 +87,14 @@ fn handle_connection(stream: &mut std::net::TcpStream) -> Result<()> {
                     stream.write(b"$-1\r\n")?;
                 }
             }
+        } else if text.contains("RPUSH") {
+            let command = text.lines().into_iter().collect::<Vec<_>>();
+            let key = command[4];
+            let value = command[6];
+            let list = list_values.entry(key.to_string()).or_default();
+            list.push(value.to_string());
+            let res = format!(":{}\r\n", list.len());
+            stream.write(res.as_bytes())?;
         } else {
             stream.write(b"+\r\n")?;
         }
