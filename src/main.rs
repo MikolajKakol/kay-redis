@@ -105,9 +105,9 @@ fn handle_connection(stream: &mut std::net::TcpStream) -> Result<()> {
             let list = list_values.get(key).map(|f|f.to_owned()).unwrap_or_default();
             
             let start: isize = command[6].parse().unwrap();
-            let start = (start + list.len() as isize).rem_euclid(list.len() as isize) as usize;
+            let start: usize = (if start < 0 { list.len() as isize + start } else { start }) as usize;
             let end: isize = command[8].parse().unwrap();
-            let end = (end + list.len() as isize).rem_euclid(list.len() as isize) as usize;
+            let end: usize = (if end < 0 { list.len() as isize + end } else { end }) as usize;
             let range = list.iter().skip(start).take((end - start + 1).max(0));
             stream.write(format!("*{}\r\n", range.len()).as_bytes())?;
             for item in range {
