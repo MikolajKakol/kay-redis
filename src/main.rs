@@ -29,13 +29,18 @@ fn main() -> Result<()> {
     Ok(())
 }
 
+struct EntryValue {
+    value: String,
+    expiry: Option<u64>,
+}
+
 fn handle_connection(stream: &mut std::net::TcpStream) -> Result<()> {
-    let mut values: HashMap<String, String> = HashMap::new();
+    let mut values: HashMap<String, EntryValue> = HashMap::new();
     loop {
         let mut buf: [u8; 1024] = [0u8; 1024];
         let read = stream.read(&mut buf).unwrap();
         let text = String::from_utf8_lossy(&buf[..read]);
-        println!("got {text}");
+        println!("got:\n{text}");
         if text.contains("PING") {
             stream.write(b"+PONG\r\n")?;
         } else if text.contains("ECHO") {
@@ -45,14 +50,35 @@ fn handle_connection(stream: &mut std::net::TcpStream) -> Result<()> {
             let command = text.lines().into_iter().collect::<Vec<_>>();
             let key = command[4].to_string();
             let value = command[6].to_string();
-            values.insert(key, value);
+            let time = command.get(8); // PX/EX
+            let expiry =if let Some(&time) = time {
+                let multiplier = if time == "PX" { 1 } else { 1000 };
+                 command
+                    .get(10)
+                    .map(|s| s.parse::<u64>())
+                    .transpose()?
+                    .map(|s| s * multiplier + current_time_ms())
+            } else {
+                None
+            };
+            values.insert(key, EntryValue { value, expiry });
             stream.write(b"+OK\r\n")?;
         } else if text.contains("GET") {
             let command = text.lines().into_iter().collect::<Vec<_>>();
             let key = command[4];
             match values.get(key) {
                 Some(value) => {
-                    stream.write(format!("${}\r\n{}\r\n", value.len(), value).as_bytes())?;
+                    if let Some(expiry) = value.expiry {
+                        if expiry < current_time_ms() {
+                            stream.write(b"$-1\r\n")?;
+                        } else {
+                            stream.write(
+                                format!("${}\r\n{}\r\n", value.value.len(), value.value).as_bytes(),
+                            )?;
+                        }
+                    } else {
+                        stream.write(b"$-1\r\n")?;
+                    }
                 }
                 None => {
                     stream.write(b"$-1\r\n")?;
@@ -62,4 +88,11 @@ fn handle_connection(stream: &mut std::net::TcpStream) -> Result<()> {
             stream.write(b"+\r\n")?;
         }
     }
+}
+
+fn current_time_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as u64
 }
