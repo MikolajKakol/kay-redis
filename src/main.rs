@@ -102,9 +102,12 @@ fn handle_connection(stream: &mut std::net::TcpStream) -> Result<()> {
         } else if text.contains("LRANGE") {
             let command = text.lines().into_iter().collect::<Vec<_>>();
             let key = command[4];
-            let start: usize = command[6].parse().unwrap();
-            let end: usize = command[8].parse().unwrap();
             let list = list_values.get(key).map(|f|f.to_owned()).unwrap_or_default();
+            
+            let start: isize = command[6].parse().unwrap();
+            let start = (start + list.len() as isize).rem_euclid(list.len() as isize) as usize;
+            let end: isize = command[8].parse().unwrap();
+            let end = (end + list.len() as isize).rem_euclid(list.len() as isize) as usize;
             let range = list.iter().skip(start).take((end - start + 1).max(0));
             stream.write(format!("*{}\r\n", range.len()).as_bytes())?;
             for item in range {
