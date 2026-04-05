@@ -77,13 +77,13 @@ fn handle_connection(stream: &mut std::net::TcpStream) -> Result<()> {
                             )?;
                         }
                     } else {
-                        stream.write(b"$-1\r\n")?;
+                        stream.write(
+                            format!("${}\r\n{}\r\n", value.value.len(), value.value).as_bytes(),
+                        )?;
                     }
                 }
                 None => {
-                    stream.write(
-                        format!("${}\r\n{}\r\n", value.value.len(), value.value).as_bytes(),
-                    )?;
+                    stream.write(b"$-1\r\n")?;
                 }
             }
         } else {
