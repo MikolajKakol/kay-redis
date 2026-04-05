@@ -90,9 +90,14 @@ fn handle_connection(stream: &mut std::net::TcpStream) -> Result<()> {
         } else if text.contains("RPUSH") {
             let command = text.lines().into_iter().collect::<Vec<_>>();
             let key = command[4];
-            let value = command[6];
             let list = list_values.entry(key.to_string()).or_default();
-            list.push(value.to_string());
+            command
+                .into_iter()
+                .skip(5)
+                .enumerate()
+                .filter(|(i, _)| i % 2 == 1)
+                .map(|(_, s)| s)
+                .for_each(|i| list.push(i.to_string()));
             let res = format!(":{}\r\n", list.len());
             stream.write(res.as_bytes())?;
         } else {
