@@ -98,7 +98,7 @@ fn handle_connection(stream: &mut std::net::TcpStream) -> Result<()> {
                 .enumerate()
                 .filter(|(i, _)| i % 2 == 1)
                 .map(|(_, s)| s)
-                .for_each(|i| list.push_front(i.to_string()));
+                .for_each(|i| list.push_back(i.to_string()));
             stream.write(format!(":{}\r\n", list.len()).as_bytes())?;
         } else if text.contains("LPUSH") {
             let command = text.lines().into_iter().collect::<Vec<_>>();
@@ -110,7 +110,7 @@ fn handle_connection(stream: &mut std::net::TcpStream) -> Result<()> {
                 .enumerate()
                 .filter(|(i, _)| i % 2 == 1)
                 .map(|(_, s)| s)
-                .for_each(|i| list.push_back(i.to_string()));
+                .for_each(|i| list.push_front(i.to_string()));
             stream.write(format!(":{}\r\n", list.len()).as_bytes())?;
         } else if text.contains("LRANGE") {
             let command = text.lines().into_iter().collect::<Vec<_>>();
