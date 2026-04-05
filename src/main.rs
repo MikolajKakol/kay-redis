@@ -126,6 +126,11 @@ fn handle_connection(stream: &mut std::net::TcpStream) -> Result<()> {
             for item in range {
                 stream.write(format!("${}\r\n{}\r\n", item.len(), item).as_bytes())?;
             }
+        } else if text.contains("LLEN") {
+            let command = text.lines().into_iter().collect::<Vec<_>>();
+            let key = command[4];
+            let list = list_values.get(key).map(|f|f.to_owned()).unwrap_or_default();
+            stream.write(format!(":{}\r\n", list.len()).as_bytes())?;
         } else {
             stream.write(b"+\r\n")?;
         }
