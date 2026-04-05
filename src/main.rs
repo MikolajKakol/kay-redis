@@ -106,6 +106,8 @@ fn handle_connection(stream: &mut std::net::TcpStream) -> Result<()> {
             let end: usize = command[8].parse().unwrap();
             let list = list_values.get(key).unwrap();
             let range = list.iter().skip(start).take(end - start + 1);
+            //*<number-of-elements>\r\n<element-1>...<element-n>
+            stream.write(format!("*{}\r\n", range.len()).as_bytes())?;
             for item in range {
                 stream.write(format!("${}\r\n{}\r\n", item.len(), item).as_bytes())?;
             }
