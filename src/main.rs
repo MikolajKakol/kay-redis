@@ -237,6 +237,13 @@ async fn handle_connection(stream: &mut TcpStream, server: Rc<RefCell<ServerStat
                     list.pop_front()
                 };
                 if let Some(value) = popped {
+                    // *<number-of-elements>\r\n<element-1>...<element-n>
+                    stream
+                        .write(format!("*{}\r\n", 2).as_bytes())
+                        .await?;
+                    stream
+                        .write(format!("${}\r\n{}\r\n", key.len(), key).as_bytes())
+                        .await?;
                     stream
                         .write(format!("${}\r\n{}\r\n", value.len(), value).as_bytes())
                         .await?;
