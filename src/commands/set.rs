@@ -39,7 +39,7 @@ impl Set {
                 expiry: self.expiry,
             },
         );
-        RedisResponse::Ok
+        RedisResponse::String("OK".to_string())
     }
 }
 
@@ -138,7 +138,7 @@ mod tests {
             expiry: None,
         };
         let response = cmd.execute(&mut state);
-        assert_eq!(response, RedisResponse::Ok);
+        assert_eq!(response, RedisResponse::String("OK".to_string()));
     }
 
     #[test]

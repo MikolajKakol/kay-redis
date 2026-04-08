@@ -17,11 +17,11 @@ impl Type {
     }
     pub fn execute(&self, state: &ServerState) -> RedisResponse {
         if (state.list_values.contains_key(&self.key)) {
-            RedisResponse::Bulk("list".to_string())
+            RedisResponse::String("list".to_string())
         } else if (state.values.contains_key(&self.key)) {
-            RedisResponse::Bulk("string".to_string())
+            RedisResponse::String("string".to_string())
         } else {
-            RedisResponse::Bulk("none".to_string())
+            RedisResponse::String("none".to_string())
         }
     }
 }

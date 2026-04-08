@@ -8,7 +8,7 @@ impl Ping {
         Ok(Ping)
     }
     pub fn execute(&self) -> RedisResponse {
-        RedisResponse::Pong
+        RedisResponse::String("PONG".to_string())
     }
 }
 
@@ -34,6 +34,6 @@ mod tests {
     #[test]
     fn execute_returns_pong() {
         let ping = Ping::parse(&args(&[])).unwrap();
-        assert_eq!(ping.execute(), RedisResponse::Pong);
+        assert_eq!(ping.execute(), RedisResponse::String("PONG".to_string()));
     }
 }
