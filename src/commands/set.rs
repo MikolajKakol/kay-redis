@@ -42,3 +42,144 @@ impl Set {
         RedisResponse::Ok
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::Set;
+    use crate::current_time_ms;
+    use crate::response::RedisResponse;
+    use crate::server::ServerState;
+
+    fn args(s: &[&str]) -> Vec<String> {
+        s.iter().map(|s| s.to_string()).collect()
+    }
+
+    // --- parse ---
+
+    #[test]
+    fn parse_valid_no_expiry() {
+        let a = args(&["SET", "mykey", "myval"]);
+        let cmd = Set::parse(&a).unwrap();
+        assert_eq!(cmd.key, "mykey");
+        assert_eq!(cmd.value, "myval");
+        assert!(cmd.expiry.is_none());
+    }
+
+    #[test]
+    fn parse_valid_with_px() {
+        let before = current_time_ms();
+        let a = args(&["SET", "key", "val", "PX", "1000"]);
+        let cmd = Set::parse(&a).unwrap();
+        let expiry = cmd.expiry.unwrap();
+        assert!(
+            expiry >= before + 500,
+            "expiry too small: {expiry} < {before} + 500"
+        );
+        assert!(
+            expiry <= before + 2000,
+            "expiry too large: {expiry} > {before} + 2000"
+        );
+    }
+
+    #[test]
+    fn parse_valid_with_ex() {
+        let before = current_time_ms();
+        let a = args(&["SET", "key", "val", "EX", "2"]);
+        let cmd = Set::parse(&a).unwrap();
+        let expiry = cmd.expiry.unwrap();
+        assert!(
+            expiry >= before + 1500,
+            "expiry too small: {expiry} < {before} + 1500"
+        );
+        assert!(
+            expiry <= before + 3000,
+            "expiry too large: {expiry} > {before} + 3000"
+        );
+    }
+
+    #[test]
+    fn parse_missing_key_returns_error() {
+        let a = args(&["SET"]);
+        assert!(Set::parse(&a).is_err());
+    }
+
+    #[test]
+    fn parse_missing_value_returns_error() {
+        let a = args(&["SET", "key"]);
+        assert!(Set::parse(&a).is_err());
+    }
+
+    #[test]
+    fn parse_invalid_duration_returns_error() {
+        let a = args(&["SET", "key", "val", "PX", "abc"]);
+        assert!(Set::parse(&a).is_err());
+    }
+
+    // --- execute ---
+
+    #[test]
+    fn execute_inserts_value() {
+        let mut state = ServerState::default();
+        let cmd = Set {
+            key: "key".to_string(),
+            value: "val".to_string(),
+            expiry: None,
+        };
+        cmd.execute(&mut state);
+        assert_eq!(state.values["key"].value, "val");
+    }
+
+    #[test]
+    fn execute_returns_ok() {
+        let mut state = ServerState::default();
+        let cmd = Set {
+            key: "key".to_string(),
+            value: "val".to_string(),
+            expiry: None,
+        };
+        let response = cmd.execute(&mut state);
+        assert_eq!(response, RedisResponse::Ok);
+    }
+
+    #[test]
+    fn execute_overwrites_existing_key() {
+        let mut state = ServerState::default();
+        let cmd1 = Set {
+            key: "key".to_string(),
+            value: "first".to_string(),
+            expiry: None,
+        };
+        let cmd2 = Set {
+            key: "key".to_string(),
+            value: "second".to_string(),
+            expiry: None,
+        };
+        cmd1.execute(&mut state);
+        cmd2.execute(&mut state);
+        assert_eq!(state.values["key"].value, "second");
+    }
+
+    #[test]
+    fn execute_stores_expiry() {
+        let mut state = ServerState::default();
+        let cmd = Set {
+            key: "key".to_string(),
+            value: "val".to_string(),
+            expiry: Some(12345),
+        };
+        cmd.execute(&mut state);
+        assert_eq!(state.values["key"].expiry, Some(12345));
+    }
+
+    #[test]
+    fn execute_stores_no_expiry() {
+        let mut state = ServerState::default();
+        let cmd = Set {
+            key: "key".to_string(),
+            value: "val".to_string(),
+            expiry: None,
+        };
+        cmd.execute(&mut state);
+        assert_eq!(state.values["key"].expiry, None);
+    }
+}

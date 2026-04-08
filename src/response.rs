@@ -2,6 +2,7 @@ use anyhow::Result;
 use tokio::io::AsyncWriteExt;
 use tokio::net::TcpStream;
 
+#[derive(Debug, PartialEq)]
 pub enum RedisResponse {
     Ok,
     Pong,

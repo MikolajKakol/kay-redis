@@ -31,3 +31,161 @@ impl LPop {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(s: &[&str]) -> Vec<String> {
+        s.iter().map(|s| s.to_string()).collect()
+    }
+
+    fn state_with_list(key: &str, items: &[&str]) -> ServerState {
+        let mut state = ServerState::default();
+        let list = state.list_values.entry(key.to_string()).or_default();
+        for item in items {
+            list.push_back(item.to_string());
+        }
+        state
+    }
+
+    // --- parse ---
+
+    #[test]
+    fn parse_valid_no_count() {
+        let cmd = LPop::parse(&args(&["LPOP", "mykey"])).unwrap();
+        assert_eq!(cmd.key, "mykey");
+        assert_eq!(cmd.count, None);
+    }
+
+    #[test]
+    fn parse_valid_with_count() {
+        let cmd = LPop::parse(&args(&["LPOP", "mykey", "3"])).unwrap();
+        assert_eq!(cmd.key, "mykey");
+        assert_eq!(cmd.count, Some(3));
+    }
+
+    #[test]
+    fn parse_missing_key_returns_error() {
+        assert!(LPop::parse(&args(&["LPOP"])).is_err());
+    }
+
+    #[test]
+    fn parse_empty_args_returns_error() {
+        assert!(LPop::parse(&args(&[])).is_err());
+    }
+
+    #[test]
+    fn parse_non_numeric_count_returns_error() {
+        assert!(LPop::parse(&args(&["LPOP", "mykey", "abc"])).is_err());
+    }
+
+    #[test]
+    fn parse_negative_count_returns_error() {
+        // usize cannot represent -1, so parse should fail
+        assert!(LPop::parse(&args(&["LPOP", "mykey", "-1"])).is_err());
+    }
+
+    // --- execute without count ---
+
+    #[test]
+    fn execute_no_count_pops_first_item() {
+        let mut state = state_with_list("k", &["a", "b", "c"]);
+        let cmd = LPop {
+            key: "k".to_string(),
+            count: None,
+        };
+        assert_eq!(
+            cmd.execute(&mut state),
+            RedisResponse::Bulk("a".to_string())
+        );
+        // remaining list should be ["b", "c"]
+        assert_eq!(state.list_values["k"].len(), 2);
+    }
+
+    #[test]
+    fn execute_no_count_empty_list_returns_null() {
+        let mut state = state_with_list("k", &[]);
+        let cmd = LPop {
+            key: "k".to_string(),
+            count: None,
+        };
+        assert_eq!(cmd.execute(&mut state), RedisResponse::Null);
+    }
+
+    #[test]
+    fn execute_no_count_missing_key_returns_null() {
+        let mut state = ServerState::default();
+        let cmd = LPop {
+            key: "missing".to_string(),
+            count: None,
+        };
+        assert_eq!(cmd.execute(&mut state), RedisResponse::Null);
+    }
+
+    // --- execute with count ---
+
+    #[test]
+    fn execute_with_count_pops_n_items() {
+        let mut state = state_with_list("k", &["a", "b", "c", "d"]);
+        let cmd = LPop {
+            key: "k".to_string(),
+            count: Some(2),
+        };
+        assert_eq!(
+            cmd.execute(&mut state),
+            RedisResponse::Array(vec!["a".to_string(), "b".to_string()])
+        );
+        assert_eq!(state.list_values["k"].len(), 2);
+    }
+
+    #[test]
+    fn execute_with_count_larger_than_list_pops_all() {
+        let mut state = state_with_list("k", &["a", "b"]);
+        let cmd = LPop {
+            key: "k".to_string(),
+            count: Some(10),
+        };
+        assert_eq!(
+            cmd.execute(&mut state),
+            RedisResponse::Array(vec!["a".to_string(), "b".to_string()])
+        );
+    }
+
+    #[test]
+    fn execute_with_count_zero_returns_empty_array() {
+        let mut state = state_with_list("k", &["a", "b"]);
+        let cmd = LPop {
+            key: "k".to_string(),
+            count: Some(0),
+        };
+        assert_eq!(cmd.execute(&mut state), RedisResponse::Array(vec![]));
+    }
+
+    #[test]
+    fn execute_with_count_empty_list_returns_empty_array() {
+        let mut state = state_with_list("k", &[]);
+        let cmd = LPop {
+            key: "k".to_string(),
+            count: Some(3),
+        };
+        assert_eq!(cmd.execute(&mut state), RedisResponse::Array(vec![]));
+    }
+
+    #[test]
+    fn execute_pops_in_fifo_order() {
+        let mut state = state_with_list("k", &["first", "second", "third"]);
+        let cmd = LPop {
+            key: "k".to_string(),
+            count: Some(3),
+        };
+        assert_eq!(
+            cmd.execute(&mut state),
+            RedisResponse::Array(vec![
+                "first".to_string(),
+                "second".to_string(),
+                "third".to_string(),
+            ])
+        );
+    }
+}
