@@ -7,6 +7,7 @@ pub enum RedisResponse {
     Ok,
     Pong,
     Null,
+    NullArray,
     Bulk(String),
     Integer(usize),
     Array(Vec<String>),
@@ -19,6 +20,7 @@ impl RedisResponse {
             RedisResponse::Ok => b"+OK\r\n".to_vec(),
             RedisResponse::Pong => b"+PONG\r\n".to_vec(),
             RedisResponse::Null => b"$-1\r\n".to_vec(),
+            RedisResponse::NullArray => b"*-1\r\n".to_vec(),
             RedisResponse::Bulk(s) => format!("${}\r\n{}\r\n", s.len(), s).into_bytes(),
             RedisResponse::Integer(n) => format!(":{}\r\n", n).into_bytes(),
             RedisResponse::Array(items) => {
