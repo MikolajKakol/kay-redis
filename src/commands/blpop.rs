@@ -68,7 +68,7 @@ impl BLPop {
         };
         match popped {
             Some(value) => Ok(RedisResponse::Array(vec![self.key.clone(), value])),
-            None => Ok(RedisResponse::Null),
+            None => Ok(RedisResponse::NullArray),
         }
     }
 }
