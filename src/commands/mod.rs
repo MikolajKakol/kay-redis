@@ -28,6 +28,7 @@ use crate::response::RedisResponse;
 use crate::server::ServerState;
 
 pub enum RedisCommand {
+    Command(Ping),
     Ping(Ping),
     Echo(Echo),
     Set(Set),
@@ -47,6 +48,7 @@ impl RedisCommand {
             bail!("Empty command");
         }
         match args[0].to_uppercase().as_str() {
+            "COMMAND" => Ok(RedisCommand::Command(Ping::parse(&args)?)),
             "PING" => Ok(RedisCommand::Ping(Ping::parse(&args)?)),
             "ECHO" => Ok(RedisCommand::Echo(Echo::parse(&args)?)),
             "SET" => Ok(RedisCommand::Set(Set::parse(&args)?)),
@@ -63,6 +65,7 @@ impl RedisCommand {
 
     pub async fn execute(&self, server: &Rc<RefCell<ServerState>>) -> Result<RedisResponse> {
         match self {
+            RedisCommand::Command(cmd) => Ok(cmd.execute()),
             RedisCommand::Ping(cmd) => Ok(cmd.execute()),
             RedisCommand::Echo(cmd) => Ok(cmd.execute()),
             RedisCommand::BLPop(cmd) => cmd.execute(server).await,
