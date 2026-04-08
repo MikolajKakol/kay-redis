@@ -14,7 +14,7 @@ pub enum RedisResponse {
 }
 
 impl RedisResponse {
-    pub fn to_bytes(&self) -> Vec<u8> {
+    fn to_bytes(&self) -> Vec<u8> {
         match self {
             RedisResponse::Ok => b"+OK\r\n".to_vec(),
             RedisResponse::Pong => b"+PONG\r\n".to_vec(),

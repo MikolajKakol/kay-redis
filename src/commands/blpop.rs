@@ -3,7 +3,9 @@ use crate::server::ServerState;
 use anyhow::{Result, bail};
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::time::Duration;
 use tokio::sync::Notify;
+use tokio::time::timeout;
 
 pub struct BLPop {
     pub key: String,
@@ -23,8 +25,8 @@ impl BLPop {
 
     pub async fn execute(&self, server: &Rc<RefCell<ServerState>>) -> Result<RedisResponse> {
         let popped = {
-            let mut state = server.borrow_mut();
-            state
+            server
+                .borrow_mut()
                 .list_values
                 .entry(self.key.clone())
                 .or_default()
@@ -35,11 +37,9 @@ impl BLPop {
         }
 
         let notify = {
-            let state = server.borrow();
-            if let Some(n) = state.waiters.get(&self.key) {
+            if let Some(n) = server.borrow().waiters.get(&self.key) {
                 n.clone()
             } else {
-                drop(state);
                 let n = Rc::new(Notify::default());
                 server
                     .borrow_mut()
@@ -49,7 +49,10 @@ impl BLPop {
             }
         };
 
-        notify.notified().await;
+        let duration = Duration::from_millis((self.timeout * 1000.0) as u64);
+        if let Err(_) = timeout(duration, notify.notified()).await {
+            return Ok(RedisResponse::Null);
+        }
 
         let popped = {
             let mut state = server.borrow_mut();
