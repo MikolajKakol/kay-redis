@@ -17,7 +17,7 @@ impl RedisResponse {
     fn to_bytes(&self) -> Vec<u8> {
         match self {
             RedisResponse::Null => b"$-1\r\n".to_vec(),
-            RedisResponse::NullArray => b"$-1\r\n".to_vec(),
+            RedisResponse::NullArray => b"*-1\r\n".to_vec(),
             RedisResponse::String(s) => format!("+{}\r\n", s).into_bytes(),
             RedisResponse::Bulk(s) => format!("${}\r\n{}\r\n", s.len(), s).into_bytes(),
             RedisResponse::Integer(n) => format!(":{}\r\n", n).into_bytes(),
