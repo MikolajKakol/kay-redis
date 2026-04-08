@@ -196,6 +196,113 @@ mod tests {
             .await;
     }
 
+    // --- execute: timeout=0 (infinite wait) ---
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn execute_timeout_zero_waits_indefinitely_not_null_array() {
+        // timeout=0 means "block forever" in Redis — it must never return NullArray.
+        //
+        // time::pause() freezes the Tokio clock. The spawned task then calls
+        // time::advance(1ms) to deterministically fire any pending zero-duration
+        // timer BEFORE pushing the item. This creates a clear split:
+        //
+        //   • With the else branch commented out → timeout(Duration::ZERO, …) is
+        //     registered as a timer; advance(1ms) fires it → NullArray →
+        //     assert_ne! FAILS  ✓
+        //   • With the else branch active → notify.notified().await registers no
+        //     timer; advance(1ms) has nothing to fire; spawned task continues,
+        //     pushes item and notifies → Array → both asserts PASS ✓
+        tokio::time::pause();
+        let local = LocalSet::new();
+        local
+            .run_until(async {
+                let server = empty_server();
+                let server_for_push = Rc::clone(&server);
+
+                spawn_local(async move {
+                    tokio::task::yield_now().await; // let blpop register as waiter first
+                    // Advance the frozen clock — fires any pending zero-duration timer
+                    // but has no effect on a plain notify.notified() wait.
+                    tokio::time::advance(Duration::from_millis(1)).await;
+                    // Push and notify (reached only when the else branch is active,
+                    // since the commented-out path already returned NullArray above).
+                    server_for_push
+                        .borrow_mut()
+                        .list_values
+                        .entry("k".to_string())
+                        .or_default()
+                        .push_back("item".to_string());
+                    if let Some(notify) = server_for_push.borrow().waiters.get("k") {
+                        notify.notify_one();
+                    }
+                });
+
+                let cmd = BLPop {
+                    key: "k".to_string(),
+                    timeout: 0.0,
+                };
+                let result = cmd.execute(&server).await.unwrap();
+                assert_ne!(
+                    result,
+                    RedisResponse::NullArray,
+                    "timeout=0 must wait indefinitely, not expire and return NullArray"
+                );
+                assert_eq!(
+                    result,
+                    RedisResponse::Array(vec!["k".to_string(), "item".to_string()])
+                );
+            })
+            .await;
+    }
+
+    // --- execute: timeout path ---
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn execute_returns_null_array_when_timeout_expires() {
+        // Empty list, no one will push — timeout must fire and return NullArray
+        let server = empty_server();
+        let cmd = BLPop {
+            key: "k".to_string(),
+            timeout: 0.05, // 50 ms — short but not flaky
+        };
+        let result = cmd.execute(&server).await.unwrap();
+        assert_eq!(result, RedisResponse::NullArray);
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn execute_pops_item_that_arrives_before_timeout_expires() {
+        let local = LocalSet::new();
+        local
+            .run_until(async {
+                let server = empty_server();
+                let server_for_push = Rc::clone(&server);
+
+                spawn_local(async move {
+                    tokio::task::yield_now().await; // let blpop register as waiter first
+                    server_for_push
+                        .borrow_mut()
+                        .list_values
+                        .entry("k".to_string())
+                        .or_default()
+                        .push_back("item".to_string());
+                    if let Some(notify) = server_for_push.borrow().waiters.get("k") {
+                        notify.notify_one();
+                    }
+                });
+
+                let cmd = BLPop {
+                    key: "k".to_string(),
+                    timeout: 5.0, // 5 s — item arrives after one yield, well within budget
+                };
+                let result = cmd.execute(&server).await.unwrap();
+                assert_eq!(
+                    result,
+                    RedisResponse::Array(vec!["k".to_string(), "item".to_string()])
+                );
+            })
+            .await;
+    }
+
     #[tokio::test(flavor = "current_thread")]
     async fn execute_returns_null_when_notified_with_empty_list() {
         let local = LocalSet::new();

@@ -8,17 +8,19 @@ mod lrange;
 mod ping;
 mod rpush;
 mod set;
+mod type_;
 
-pub use blpop::BLPop;
-pub use echo::Echo;
-pub use get::Get;
-pub use llen::LLen;
-pub use lpop::LPop;
-pub use lpush::LPush;
-pub use lrange::LRange;
-pub use ping::Ping;
-pub use rpush::RPush;
-pub use set::Set;
+use blpop::BLPop;
+use echo::Echo;
+use get::Get;
+use llen::LLen;
+use lpop::LPop;
+use lpush::LPush;
+use lrange::LRange;
+use ping::Ping;
+use rpush::RPush;
+use set::Set;
+use type_::Type;
 
 use anyhow::{Result, bail};
 use std::cell::RefCell;
@@ -28,9 +30,9 @@ use crate::response::RedisResponse;
 use crate::server::ServerState;
 
 pub enum RedisCommand {
-    Command(Ping),
     Ping(Ping),
     Echo(Echo),
+    Type(Type),
     Set(Set),
     Get(Get),
     RPush(RPush),
@@ -48,9 +50,9 @@ impl RedisCommand {
             bail!("Empty command");
         }
         match args[0].to_uppercase().as_str() {
-            "COMMAND" => Ok(RedisCommand::Command(Ping::parse(&args)?)),
             "PING" => Ok(RedisCommand::Ping(Ping::parse(&args)?)),
             "ECHO" => Ok(RedisCommand::Echo(Echo::parse(&args)?)),
+            "TYPE" => Ok(RedisCommand::Type(Type::parse(&args)?)),
             "SET" => Ok(RedisCommand::Set(Set::parse(&args)?)),
             "GET" => Ok(RedisCommand::Get(Get::parse(&args)?)),
             "RPUSH" => Ok(RedisCommand::RPush(RPush::parse(&args)?)),
@@ -65,38 +67,17 @@ impl RedisCommand {
 
     pub async fn execute(&self, server: &Rc<RefCell<ServerState>>) -> Result<RedisResponse> {
         match self {
-            RedisCommand::Command(cmd) => Ok(cmd.execute()),
             RedisCommand::Ping(cmd) => Ok(cmd.execute()),
             RedisCommand::Echo(cmd) => Ok(cmd.execute()),
+            RedisCommand::Type(cmd) => Ok(cmd.execute(&*server.borrow())),
+            RedisCommand::Set(cmd) => Ok(cmd.execute(&mut *server.borrow_mut())),
+            RedisCommand::Get(cmd) => Ok(cmd.execute(&*server.borrow())),
+            RedisCommand::LRange(cmd) => Ok(cmd.execute(&*server.borrow())),
+            RedisCommand::LLen(cmd) => Ok(cmd.execute(&*server.borrow())),
+            RedisCommand::RPush(cmd) => Ok(cmd.execute(&mut *server.borrow_mut())),
+            RedisCommand::LPush(cmd) => Ok(cmd.execute(&mut *server.borrow_mut())),
+            RedisCommand::LPop(cmd) => Ok(cmd.execute(&mut *server.borrow_mut())),
             RedisCommand::BLPop(cmd) => cmd.execute(server).await,
-            RedisCommand::Get(cmd) => {
-                let state = server.borrow();
-                Ok(cmd.execute(&*state))
-            }
-            RedisCommand::LRange(cmd) => {
-                let state = server.borrow();
-                Ok(cmd.execute(&*state))
-            }
-            RedisCommand::LLen(cmd) => {
-                let state = server.borrow();
-                Ok(cmd.execute(&*state))
-            }
-            RedisCommand::Set(cmd) => {
-                let mut state = server.borrow_mut();
-                Ok(cmd.execute(&mut *state))
-            }
-            RedisCommand::RPush(cmd) => {
-                let mut state = server.borrow_mut();
-                Ok(cmd.execute(&mut *state))
-            }
-            RedisCommand::LPush(cmd) => {
-                let mut state = server.borrow_mut();
-                Ok(cmd.execute(&mut *state))
-            }
-            RedisCommand::LPop(cmd) => {
-                let mut state = server.borrow_mut();
-                Ok(cmd.execute(&mut *state))
-            }
         }
     }
 }
