@@ -1,0 +1,59 @@
+mod commands;
+mod response;
+mod server;
+
+use anyhow::Result;
+use std::cell::RefCell;
+use std::rc::Rc;
+use tokio::io::AsyncReadExt;
+use tokio::net::TcpListener;
+use tokio::net::TcpStream;
+use tokio::task::spawn_local;
+
+use commands::RedisCommand;
+use response::write_response;
+use server::ServerState;
+
+pub(crate) fn current_time_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as u64
+}
+
+pub async fn run() -> Result<()> {
+    let local = tokio::task::LocalSet::new();
+    local.run_until(looper()).await
+}
+
+async fn looper() -> Result<()> {
+    let server: Rc<RefCell<ServerState>> = Rc::new(RefCell::new(ServerState::default()));
+    let listener = TcpListener::bind("127.0.0.1:6379").await?;
+    loop {
+        let (stream, _) = listener.accept().await?;
+        let state = Rc::clone(&server);
+        spawn_local(async move {
+            match handle_client(stream, state).await {
+                Ok(_) => println!("Client done"),
+                Err(e) => eprintln!("Client failed: {e}"),
+            }
+        });
+    }
+}
+
+async fn handle_client(mut stream: TcpStream, server: Rc<RefCell<ServerState>>) -> Result<()> {
+    println!("Connection established: {}", stream.peer_addr()?);
+    loop {
+        let mut buf = vec![0u8; 4096];
+        let n = stream.read(&mut buf).await?;
+        if n == 0 {
+            println!("Connection closed");
+            break;
+        }
+        let text = String::from_utf8_lossy(&buf[..n]);
+        let command = RedisCommand::parse(&text)?;
+        let response = command.execute(&server).await?;
+        write_response(&mut stream, response).await?;
+    }
+    Ok(())
+}
