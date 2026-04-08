@@ -51,8 +51,10 @@ async fn handle_client(mut stream: TcpStream, server: Rc<RefCell<ServerState>>) 
             break;
         }
         let text = String::from_utf8_lossy(&buf[..n]);
-        let command = RedisCommand::parse(&text)?;
-        let response = command.execute(&server).await?;
+        let response = match RedisCommand::parse(&text) {
+            Ok(command) => command.execute(&server).await?,
+            Err(err) => response::RedisResponse::Error(err.to_string()),
+        };
         write_response(&mut stream, response).await?;
     }
     Ok(())

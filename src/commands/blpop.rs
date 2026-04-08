@@ -49,9 +49,13 @@ impl BLPop {
             }
         };
 
-        let duration = Duration::from_millis((self.timeout * 1000.0) as u64);
-        if let Err(_) = timeout(duration, notify.notified()).await {
-            return Ok(RedisResponse::NullArray);
+        if self.timeout > 0.0 {
+            let duration = Duration::from_millis((self.timeout * 1000.0) as u64);
+            if let Err(_) = timeout(duration, notify.notified()).await {
+                return Ok(RedisResponse::NullArray);
+            }
+        } else {
+            notify.notified().await;
         }
 
         let popped = {
