@@ -1,10 +1,13 @@
-use crate::{response::RedisResponse, server::StreamEntry};
+use std::fmt::format;
+
 use crate::server::ServerState;
+use crate::{response::RedisResponse, server::StreamEntry};
 use anyhow::{Result, bail};
 
 pub struct XAdd {
     pub key: String,
-    pub id: String,
+    pub time: Option<u64>,
+    pub sequence: Option<u64>,
     pub values: (String, String),
 }
 
@@ -13,19 +16,44 @@ impl XAdd {
         if args.len() < 4 {
             bail!("XAdd requires key id and at least one value");
         }
+        let (time, seqance) = args[2]
+            .split_once("-")
+            .ok_or_else(|| anyhow::anyhow!("Invalid id format"))?;
+        let time = time.parse::<u64>()?;
+        let sequence = seqance.parse::<u64>()?;
+
         Ok(XAdd {
             key: args[1].clone(),
-            id: args[2].clone(),
+            time: Some(time),
+            sequence: Some(sequence),
             values: (args[3].clone(), args[4].clone()),
         })
     }
+
     pub fn execute(&self, state: &mut ServerState) -> RedisResponse {
         let list = state.stream_values.entry(self.key.clone()).or_default();
+        
+        if self.sequence.unwrap() == 0 {
+            return RedisResponse::Error("The ID specified in XADD must be greater than 0-0".to_string());
+        }
+        
+        let last_seq = list.last().map(|e| e.sequence).unwrap_or(0);
+        if !(self.sequence.unwrap() > last_seq) {
+            return RedisResponse::Error(format!(
+                "The ID specified in XADD is equal or smaller than the target stream {} item",
+                self.key
+            ));
+        }
+        
+        let time = self.time.unwrap();
+        let sequence = self.sequence.unwrap();
+        
         list.push(StreamEntry {
-            id: self.id.clone(),
-            value: vec![(self.values.0.clone(), self.values.1.clone())],
+            time,
+            sequence,
+            value: (self.values.0.clone(), self.values.1.clone()),
         });
-        RedisResponse::Bulk(self.id.clone())
+        RedisResponse::Bulk(format!("{}-{}", time, sequence))
     }
 }
 
