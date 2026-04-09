@@ -20,6 +20,8 @@ impl Type {
             RedisResponse::String("list".to_string())
         } else if (state.values.contains_key(&self.key)) {
             RedisResponse::String("string".to_string())
+        } else if (state.stream_values.contains_key(&self.key)) {
+            RedisResponse::String("stream".to_string())
         } else {
             RedisResponse::String("none".to_string())
         }
