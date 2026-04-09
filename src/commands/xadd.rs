@@ -4,23 +4,25 @@ use anyhow::{Result, bail};
 
 pub struct XAdd {
     pub key: String,
+    pub id: String,
     pub values: (String, String),
 }
 
 impl XAdd {
     pub fn parse(args: &[String]) -> Result<Self> {
-        if args.len() < 3 {
+        if args.len() < 4 {
             bail!("XAdd requires key id and at least one value");
         }
         Ok(XAdd {
             key: args[1].clone(),
-            values: (args[2].clone(), args[3].clone()),
+            id: args[2].clone(),
+            values: (args[3].clone(), args[4].clone()),
         })
     }
     pub fn execute(&self, state: &mut ServerState) -> RedisResponse {
         let list = state.stream_values.entry(self.key.clone()).or_default();
         list.push(StreamEntry {
-            id: self.key.clone(),
+            id: self.id.clone(),
             value: vec![(self.values.0.clone(), self.values.1.clone())],
         });
         RedisResponse::Bulk(self.key.clone())
