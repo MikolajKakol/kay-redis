@@ -1,7 +1,5 @@
-use std::fmt::format;
-
-use crate::server::ServerState;
-use crate::{response::RedisResponse, server::StreamEntry};
+use crate::response::RedisResponse;
+use crate::server::{ServerState, StreamEntry};
 use anyhow::{Result, bail};
 
 pub struct XAdd {
@@ -13,14 +11,14 @@ pub struct XAdd {
 
 impl XAdd {
     pub fn parse(args: &[String]) -> Result<Self> {
-        if args.len() < 4 {
-            bail!("XAdd requires key id and at least one value");
+        if args.len() < 5 {
+            bail!("XADD requires key, id, field and value");
         }
-        let (time, seqance) = args[2]
-            .split_once("-")
-            .ok_or_else(|| anyhow::anyhow!("Invalid id format"))?;
-        let time = time.parse::<u64>()?;
-        let sequence = seqance.parse::<u64>()?;
+        let (time_str, seq_str) = args[2]
+            .split_once('-')
+            .ok_or_else(|| anyhow::anyhow!("Invalid id format, expected <ms>-<seq>"))?;
+        let time = time_str.parse::<u64>()?;
+        let sequence = seq_str.parse::<u64>()?;
 
         Ok(XAdd {
             key: args[1].clone(),
@@ -31,20 +29,36 @@ impl XAdd {
     }
 
     pub fn execute(&self, state: &mut ServerState) -> RedisResponse {
-        let list = state.stream_values.entry(self.key.clone()).or_default();
-        
-        if self.sequence.unwrap() == 0 {
-            return RedisResponse::Error("The ID specified in XADD must be greater than 0-0".to_string());
-        }
-        
-        let last_seq = list.last().map(|e| e.sequence).unwrap_or(0);
-        if !(self.sequence.unwrap() > last_seq) {
-            return RedisResponse::Error("The ID specified in XADD is equal or smaller than the target stream top item".to_string());
-        }
-        
         let time = self.time.unwrap();
         let sequence = self.sequence.unwrap();
-        
+
+        // 0-0 is always invalid regardless of stream state
+        if time == 0 && sequence == 0 {
+            return RedisResponse::Error(
+                "The ID specified in XADD must be greater than 0-0".to_string(),
+            );
+        }
+
+        let list = state.stream_values.entry(self.key.clone()).or_default();
+        let last_time = list.last().map(|e| e.time).unwrap_or(0);
+        let last_seq = list.last().map(|e| e.sequence).unwrap_or(0);
+
+        // New time must not be less than the last entry's time
+        if time < last_time {
+            return RedisResponse::Error(
+                "The ID specified in XADD is equal or smaller than the target stream top item"
+                    .to_string(),
+            );
+        }
+
+        // When times are equal, sequence must be strictly greater
+        if time == last_time && sequence <= last_seq {
+            return RedisResponse::Error(
+                "The ID specified in XADD is equal or smaller than the target stream top item"
+                    .to_string(),
+            );
+        }
+
         list.push(StreamEntry {
             time,
             sequence,
@@ -56,128 +70,316 @@ impl XAdd {
 
 #[cfg(test)]
 mod tests {
-    use super::XAdd;
+    use super::*;
     use crate::response::RedisResponse;
-    use crate::server::ServerState;
-    use std::collections::VecDeque;
-    use std::rc::Rc;
-    use std::time::Duration;
-    use tokio::sync::Notify;
+    use crate::server::{ServerState, StreamEntry};
 
     fn args(s: &[&str]) -> Vec<String> {
         s.iter().map(|s| s.to_string()).collect()
     }
 
-    fn state_with_list(key: &str, items: &[&str]) -> ServerState {
+    /// Build a ServerState whose stream at `key` has a single last entry.
+    fn state_with_last_entry(key: &str, time: u64, seq: u64) -> ServerState {
         let mut state = ServerState::default();
-        let list: VecDeque<String> = items.iter().map(|s| s.to_string()).collect();
-        state.list_values.insert(key.to_string(), list);
+        state
+            .stream_values
+            .entry(key.to_string())
+            .or_default()
+            .push(StreamEntry {
+                time,
+                sequence: seq,
+                value: ("field".to_string(), "value".to_string()),
+            });
         state
     }
 
-    // --- parse ---
+    // ── parse ────────────────────────────────────────────────────────────────
 
     #[test]
-    fn parse_valid_single_value() {
-        let a = args(&["RPUSH", "mylist", "a"]);
-        let cmd = RPush::parse(&a).unwrap();
-        assert_eq!(cmd.key, "mylist");
-        assert_eq!(cmd.values, vec!["a"]);
+    fn parse_valid() {
+        let cmd = XAdd::parse(&args(&["XADD", "mykey", "1-2", "f", "v"])).unwrap();
+        assert_eq!(cmd.key, "mykey");
+        assert_eq!(cmd.time, Some(1));
+        assert_eq!(cmd.sequence, Some(2));
+        assert_eq!(cmd.values, ("f".to_string(), "v".to_string()));
     }
 
     #[test]
-    fn parse_valid_multiple_values() {
-        let a = args(&["RPUSH", "mylist", "a", "b", "c"]);
-        let cmd = RPush::parse(&a).unwrap();
-        assert_eq!(cmd.key, "mylist");
-        assert_eq!(cmd.values, vec!["a", "b", "c"]);
+    fn parse_missing_value_returns_error() {
+        // 4 args — value is missing
+        assert!(XAdd::parse(&args(&["XADD", "key", "1-2", "field"])).is_err());
     }
 
     #[test]
-    fn parse_missing_key_returns_error() {
-        let a = args(&["RPUSH"]);
-        assert!(RPush::parse(&a).is_err());
+    fn parse_missing_field_and_value_returns_error() {
+        assert!(XAdd::parse(&args(&["XADD", "key", "1-2"])).is_err());
     }
 
     #[test]
-    fn parse_missing_values_returns_error() {
-        let a = args(&["RPUSH", "key"]);
-        assert!(RPush::parse(&a).is_err());
+    fn parse_invalid_id_format_returns_error() {
+        assert!(XAdd::parse(&args(&["XADD", "key", "invalid", "f", "v"])).is_err());
     }
 
-    // --- execute ---
+    #[test]
+    fn parse_non_numeric_time_returns_error() {
+        assert!(XAdd::parse(&args(&["XADD", "key", "abc-1", "f", "v"])).is_err());
+    }
 
     #[test]
-    fn execute_pushes_to_back() {
-        let mut state = state_with_list("k", &["a"]);
-        let cmd = RPush {
+    fn parse_non_numeric_sequence_returns_error() {
+        assert!(XAdd::parse(&args(&["XADD", "key", "1-abc", "f", "v"])).is_err());
+    }
+
+    // ── execute: 0-0 rule ────────────────────────────────────────────────────
+
+    #[test]
+    fn execute_rejects_0_0_on_empty_stream() {
+        let mut state = ServerState::default();
+        let cmd = XAdd {
             key: "k".to_string(),
-            values: vec!["b".to_string()],
+            time: Some(0),
+            sequence: Some(0),
+            values: ("f".to_string(), "v".to_string()),
+        };
+        assert_eq!(
+            cmd.execute(&mut state),
+            RedisResponse::Error("The ID specified in XADD must be greater than 0-0".to_string()),
+        );
+    }
+
+    #[test]
+    fn execute_rejects_0_0_on_non_empty_stream() {
+        let mut state = state_with_last_entry("k", 0, 0);
+        let cmd = XAdd {
+            key: "k".to_string(),
+            time: Some(0),
+            sequence: Some(0),
+            values: ("f".to_string(), "v".to_string()),
+        };
+        assert_eq!(
+            cmd.execute(&mut state),
+            RedisResponse::Error("The ID specified in XADD must be greater than 0-0".to_string()),
+        );
+    }
+
+    // ── execute: minimum valid IDs ───────────────────────────────────────────
+
+    #[test]
+    fn execute_accepts_0_1_on_empty_stream() {
+        let mut state = ServerState::default();
+        let cmd = XAdd {
+            key: "k".to_string(),
+            time: Some(0),
+            sequence: Some(1),
+            values: ("f".to_string(), "v".to_string()),
+        };
+        assert_eq!(
+            cmd.execute(&mut state),
+            RedisResponse::Bulk("0-1".to_string())
+        );
+    }
+
+    #[test]
+    fn execute_accepts_1_0_on_empty_stream() {
+        let mut state = ServerState::default();
+        let cmd = XAdd {
+            key: "k".to_string(),
+            time: Some(1),
+            sequence: Some(0),
+            values: ("f".to_string(), "v".to_string()),
+        };
+        assert_eq!(
+            cmd.execute(&mut state),
+            RedisResponse::Bulk("1-0".to_string())
+        );
+    }
+
+    // ── execute: valid greater IDs ───────────────────────────────────────────
+
+    #[test]
+    fn execute_accepts_greater_time_with_zero_seq() {
+        // Previously broken: last=1-5, new=2-0 was incorrectly rejected by the
+        // trailing !(sequence > last_seq) check even though time advanced.
+        let mut state = state_with_last_entry("k", 1, 5);
+        let cmd = XAdd {
+            key: "k".to_string(),
+            time: Some(2),
+            sequence: Some(0),
+            values: ("f".to_string(), "v".to_string()),
+        };
+        assert_eq!(
+            cmd.execute(&mut state),
+            RedisResponse::Bulk("2-0".to_string())
+        );
+    }
+
+    #[test]
+    fn execute_accepts_greater_time_with_smaller_seq() {
+        let mut state = state_with_last_entry("k", 1, 99);
+        let cmd = XAdd {
+            key: "k".to_string(),
+            time: Some(2),
+            sequence: Some(0),
+            values: ("f".to_string(), "v".to_string()),
+        };
+        assert_eq!(
+            cmd.execute(&mut state),
+            RedisResponse::Bulk("2-0".to_string())
+        );
+    }
+
+    #[test]
+    fn execute_accepts_equal_time_greater_seq() {
+        // Previously broken: last=1-1, new=1-2 was rejected by !(time > last_time)
+        let mut state = state_with_last_entry("k", 1, 1);
+        let cmd = XAdd {
+            key: "k".to_string(),
+            time: Some(1),
+            sequence: Some(2),
+            values: ("f".to_string(), "v".to_string()),
+        };
+        assert_eq!(
+            cmd.execute(&mut state),
+            RedisResponse::Bulk("1-2".to_string())
+        );
+    }
+
+    // ── execute: invalid smaller or equal IDs ───────────────────────────────
+
+    #[test]
+    fn execute_rejects_equal_id() {
+        let mut state = state_with_last_entry("k", 1, 1);
+        let cmd = XAdd {
+            key: "k".to_string(),
+            time: Some(1),
+            sequence: Some(1),
+            values: ("f".to_string(), "v".to_string()),
+        };
+        assert_eq!(
+            cmd.execute(&mut state),
+            RedisResponse::Error(
+                "The ID specified in XADD is equal or smaller than the target stream top item"
+                    .to_string()
+            ),
+        );
+    }
+
+    #[test]
+    fn execute_rejects_smaller_time() {
+        let mut state = state_with_last_entry("k", 1, 1);
+        let cmd = XAdd {
+            key: "k".to_string(),
+            time: Some(0),
+            sequence: Some(2),
+            values: ("f".to_string(), "v".to_string()),
+        };
+        assert_eq!(
+            cmd.execute(&mut state),
+            RedisResponse::Error(
+                "The ID specified in XADD is equal or smaller than the target stream top item"
+                    .to_string()
+            ),
+        );
+    }
+
+    #[test]
+    fn execute_rejects_equal_time_equal_seq() {
+        let mut state = state_with_last_entry("k", 2, 3);
+        let cmd = XAdd {
+            key: "k".to_string(),
+            time: Some(2),
+            sequence: Some(3),
+            values: ("f".to_string(), "v".to_string()),
+        };
+        assert_eq!(
+            cmd.execute(&mut state),
+            RedisResponse::Error(
+                "The ID specified in XADD is equal or smaller than the target stream top item"
+                    .to_string()
+            ),
+        );
+    }
+
+    #[test]
+    fn execute_rejects_equal_time_smaller_seq() {
+        let mut state = state_with_last_entry("k", 1, 5);
+        let cmd = XAdd {
+            key: "k".to_string(),
+            time: Some(1),
+            sequence: Some(3),
+            values: ("f".to_string(), "v".to_string()),
+        };
+        assert_eq!(
+            cmd.execute(&mut state),
+            RedisResponse::Error(
+                "The ID specified in XADD is equal or smaller than the target stream top item"
+                    .to_string()
+            ),
+        );
+    }
+
+    // Previously broken: sequence == 0 was treated as always invalid,
+    // so 1-0 on an empty stream was incorrectly rejected.
+    #[test]
+    fn execute_does_not_reject_nonzero_time_with_zero_seq() {
+        let mut state = ServerState::default();
+        let cmd = XAdd {
+            key: "k".to_string(),
+            time: Some(5),
+            sequence: Some(0),
+            values: ("f".to_string(), "v".to_string()),
+        };
+        assert_eq!(
+            cmd.execute(&mut state),
+            RedisResponse::Bulk("5-0".to_string())
+        );
+    }
+
+    // ── execute: return value and side effects ───────────────────────────────
+
+    #[test]
+    fn execute_returns_id_as_bulk_string() {
+        let mut state = ServerState::default();
+        let cmd = XAdd {
+            key: "k".to_string(),
+            time: Some(42),
+            sequence: Some(7),
+            values: ("f".to_string(), "v".to_string()),
+        };
+        assert_eq!(
+            cmd.execute(&mut state),
+            RedisResponse::Bulk("42-7".to_string())
+        );
+    }
+
+    #[test]
+    fn execute_persists_entry_in_stream() {
+        let mut state = ServerState::default();
+        let cmd = XAdd {
+            key: "k".to_string(),
+            time: Some(3),
+            sequence: Some(1),
+            values: ("field".to_string(), "val".to_string()),
         };
         cmd.execute(&mut state);
-        let list: Vec<&str> = state.list_values["k"].iter().map(|s| s.as_str()).collect();
-        assert_eq!(list, vec!["a", "b"]);
+
+        let stream = &state.stream_values["k"];
+        assert_eq!(stream.len(), 1);
+        assert_eq!(stream[0].time, 3);
+        assert_eq!(stream[0].sequence, 1);
+        assert_eq!(stream[0].value, ("field".to_string(), "val".to_string()));
     }
 
     #[test]
-    fn execute_returns_new_length() {
-        let mut state = state_with_list("k", &["a"]);
-        let cmd = RPush {
+    fn execute_appends_to_existing_stream() {
+        let mut state = state_with_last_entry("k", 1, 0);
+        let cmd = XAdd {
             key: "k".to_string(),
-            values: vec!["b".to_string()],
-        };
-        let response = cmd.execute(&mut state);
-        assert_eq!(response, RedisResponse::Integer(2));
-    }
-
-    #[test]
-    fn execute_creates_list_if_missing() {
-        let mut state = ServerState::default();
-        let cmd = RPush {
-            key: "k".to_string(),
-            values: vec!["a".to_string()],
-        };
-        let response = cmd.execute(&mut state);
-        assert_eq!(response, RedisResponse::Integer(1));
-        assert!(state.list_values.contains_key("k"));
-    }
-
-    #[test]
-    fn execute_pushes_multiple_values_in_order() {
-        let mut state = state_with_list("k", &["a"]);
-        let cmd = RPush {
-            key: "k".to_string(),
-            values: vec!["b".to_string(), "c".to_string()],
+            time: Some(1),
+            sequence: Some(1),
+            values: ("f".to_string(), "v".to_string()),
         };
         cmd.execute(&mut state);
-        let list: Vec<&str> = state.list_values["k"].iter().map(|s| s.as_str()).collect();
-        assert_eq!(list, vec!["a", "b", "c"]);
-    }
-
-    // --- waiter notification ---
-
-    #[tokio::test(flavor = "current_thread")]
-    async fn execute_notifies_waiter_when_present() {
-        let mut state = ServerState::default();
-        let notify = Rc::new(Notify::new());
-        state.waiters.insert("k".to_string(), Rc::clone(&notify));
-        let cmd = RPush {
-            key: "k".to_string(),
-            values: vec!["v".to_string()],
-        };
-        cmd.execute(&mut state);
-        let result = tokio::time::timeout(Duration::from_millis(10), notify.notified()).await;
-        assert!(result.is_ok(), "expected notification within 10 ms");
-    }
-
-    #[tokio::test(flavor = "current_thread")]
-    async fn execute_does_not_panic_when_no_waiter() {
-        let mut state = ServerState::default();
-        let cmd = RPush {
-            key: "k".to_string(),
-            values: vec!["v".to_string()],
-        };
-        let response = cmd.execute(&mut state);
-        assert_eq!(response, RedisResponse::Integer(1));
+        assert_eq!(state.stream_values["k"].len(), 2);
     }
 }
