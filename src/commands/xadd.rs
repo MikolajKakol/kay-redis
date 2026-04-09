@@ -39,10 +39,7 @@ impl XAdd {
         
         let last_seq = list.last().map(|e| e.sequence).unwrap_or(0);
         if !(self.sequence.unwrap() > last_seq) {
-            return RedisResponse::Error(format!(
-                "The ID specified in XADD is equal or smaller than the target stream {} item",
-                self.key
-            ));
+            return RedisResponse::Error("The ID specified in XADD is equal or smaller than the target stream top item".to_string());
         }
         
         let time = self.time.unwrap();
