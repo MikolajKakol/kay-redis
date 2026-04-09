@@ -25,7 +25,7 @@ impl XAdd {
             id: self.id.clone(),
             value: vec![(self.values.0.clone(), self.values.1.clone())],
         });
-        RedisResponse::Bulk(self.key.clone())
+        RedisResponse::Bulk(self.id.clone())
     }
 }
 
