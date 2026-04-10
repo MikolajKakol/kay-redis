@@ -9,7 +9,7 @@ pub enum RedisResponse {
     String(String),
     Bulk(String),
     Integer(usize),
-    Array(Vec<String>),
+    Array(Vec<RedisResponse>),
     Error(String),
 }
 
@@ -24,7 +24,7 @@ impl RedisResponse {
             RedisResponse::Array(items) => {
                 let mut result = format!("*{}\r\n", items.len()).into_bytes();
                 for item in items {
-                    result.extend(format!("${}\r\n{}\r\n", item.len(), item).into_bytes());
+                    result.extend(item.to_bytes());
                 }
                 result
             }

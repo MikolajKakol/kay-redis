@@ -33,7 +33,10 @@ impl BLPop {
                 .pop_front()
         };
         if let Some(value) = popped {
-            return Ok(RedisResponse::Array(vec![self.key.clone(), value]));
+            return Ok(RedisResponse::Array(vec![
+                RedisResponse::Bulk(self.key.clone()),
+                RedisResponse::Bulk(value),
+            ]));
         }
 
         let notify = {
@@ -67,7 +70,10 @@ impl BLPop {
                 .pop_front()
         };
         match popped {
-            Some(value) => Ok(RedisResponse::Array(vec![self.key.clone(), value])),
+            Some(value) => Ok(RedisResponse::Array(vec![
+                RedisResponse::Bulk(self.key.clone()),
+                RedisResponse::Bulk(value),
+            ])),
             None => Ok(RedisResponse::NullArray),
         }
     }
@@ -141,7 +147,10 @@ mod tests {
         let result = cmd.execute(&server).await.unwrap();
         assert_eq!(
             result,
-            RedisResponse::Array(vec!["k".to_string(), "a".to_string()])
+            RedisResponse::Array(vec![
+                RedisResponse::Bulk("k".to_string()),
+                RedisResponse::Bulk("a".to_string()),
+            ])
         );
         // "b" must still be in the list
         assert_eq!(server.borrow().list_values["k"].len(), 1);
@@ -190,7 +199,10 @@ mod tests {
                 let result = cmd.execute(&server).await.unwrap();
                 assert_eq!(
                     result,
-                    RedisResponse::Array(vec!["k".to_string(), "item".to_string()])
+                    RedisResponse::Array(vec![
+                        RedisResponse::Bulk("k".to_string()),
+                        RedisResponse::Bulk("item".to_string()),
+                    ])
                 );
             })
             .await;
@@ -249,7 +261,10 @@ mod tests {
                 );
                 assert_eq!(
                     result,
-                    RedisResponse::Array(vec!["k".to_string(), "item".to_string()])
+                    RedisResponse::Array(vec![
+                        RedisResponse::Bulk("k".to_string()),
+                        RedisResponse::Bulk("item".to_string()),
+                    ])
                 );
             })
             .await;
@@ -297,7 +312,10 @@ mod tests {
                 let result = cmd.execute(&server).await.unwrap();
                 assert_eq!(
                     result,
-                    RedisResponse::Array(vec!["k".to_string(), "item".to_string()])
+                    RedisResponse::Array(vec![
+                        RedisResponse::Bulk("k".to_string()),
+                        RedisResponse::Bulk("item".to_string()),
+                    ])
                 );
             })
             .await;
@@ -324,7 +342,7 @@ mod tests {
                     timeout: 0.0,
                 };
                 let result = cmd.execute(&server).await.unwrap();
-                assert_eq!(result, RedisResponse::Null);
+                assert_eq!(result, RedisResponse::NullArray);
             })
             .await;
     }

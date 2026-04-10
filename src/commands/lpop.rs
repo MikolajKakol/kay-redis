@@ -21,7 +21,10 @@ impl LPop {
     pub fn execute(&self, state: &mut ServerState) -> RedisResponse {
         let list = state.list_values.entry(self.key.clone()).or_default();
         if let Some(count) = self.count {
-            let items: Vec<String> = (0..count).filter_map(|_| list.pop_front()).collect();
+            let items: Vec<RedisResponse> = (0..count)
+                .filter_map(|_| list.pop_front())
+                .map(|s| RedisResponse::Bulk(s))
+                .collect();
             RedisResponse::Array(items)
         } else {
             match list.pop_front() {
@@ -134,7 +137,10 @@ mod tests {
         };
         assert_eq!(
             cmd.execute(&mut state),
-            RedisResponse::Array(vec!["a".to_string(), "b".to_string()])
+            RedisResponse::Array(vec![
+                RedisResponse::Bulk("a".to_string()),
+                RedisResponse::Bulk("b".to_string()),
+            ])
         );
         assert_eq!(state.list_values["k"].len(), 2);
     }
@@ -148,7 +154,10 @@ mod tests {
         };
         assert_eq!(
             cmd.execute(&mut state),
-            RedisResponse::Array(vec!["a".to_string(), "b".to_string()])
+            RedisResponse::Array(vec![
+                RedisResponse::Bulk("a".to_string()),
+                RedisResponse::Bulk("b".to_string()),
+            ])
         );
     }
 
@@ -182,9 +191,9 @@ mod tests {
         assert_eq!(
             cmd.execute(&mut state),
             RedisResponse::Array(vec![
-                "first".to_string(),
-                "second".to_string(),
-                "third".to_string(),
+                RedisResponse::Bulk("first".to_string()),
+                RedisResponse::Bulk("second".to_string()),
+                RedisResponse::Bulk("third".to_string()),
             ])
         );
     }

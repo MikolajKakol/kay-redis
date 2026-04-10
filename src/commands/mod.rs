@@ -10,6 +10,7 @@ mod rpush;
 mod set;
 mod type_;
 mod xadd;
+mod xrange;
 
 use blpop::BLPop;
 use echo::Echo;
@@ -23,6 +24,7 @@ use rpush::RPush;
 use set::Set;
 use type_::Type;
 use xadd::XAdd;
+use xrange::XRange;
 
 use anyhow::{Result, bail};
 use std::cell::RefCell;
@@ -44,6 +46,7 @@ pub enum RedisCommand {
     LPop(LPop),
     BLPop(BLPop),
     XAdd(XAdd),
+    XRange(XRange),
 }
 
 impl RedisCommand {
@@ -65,11 +68,12 @@ impl RedisCommand {
             "LPOP" => Ok(RedisCommand::LPop(LPop::parse(&args)?)),
             "BLPOP" => Ok(RedisCommand::BLPop(BLPop::parse(&args)?)),
             "XADD" => Ok(RedisCommand::XAdd(XAdd::parse(&args)?)),
+            "XRANGE" => Ok(RedisCommand::XRange(XRange::parse(&args)?)),
             cmd => bail!("Unknown command: {cmd}"),
         }
     }
 
-    pub async fn execute(&self, server: &Rc<RefCell<ServerState>>) -> Result<RedisResponse> {
+    pub async fn execute(self, server: &Rc<RefCell<ServerState>>) -> Result<RedisResponse> {
         match self {
             RedisCommand::Ping(cmd) => Ok(cmd.execute()),
             RedisCommand::Echo(cmd) => Ok(cmd.execute()),
@@ -83,6 +87,7 @@ impl RedisCommand {
             RedisCommand::LPop(cmd) => Ok(cmd.execute(&mut *server.borrow_mut())),
             RedisCommand::BLPop(cmd) => cmd.execute(server).await,
             RedisCommand::XAdd(cmd) => Ok(cmd.execute(&mut *server.borrow_mut())),
+            RedisCommand::XRange(cmd) => Ok(cmd.execute(&*server.borrow())),
         }
     }
 }

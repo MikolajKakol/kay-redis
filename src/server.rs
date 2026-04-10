@@ -18,5 +18,5 @@ pub struct EntryValue {
 pub struct StreamEntry {
     pub time: u64,
     pub sequence: u64,
-    pub value: (String, String),
+    pub value: Vec<(String, String)>,
 }

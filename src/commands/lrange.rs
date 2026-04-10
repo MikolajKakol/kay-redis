@@ -39,7 +39,13 @@ impl LRange {
         }
         let start = start as usize;
         let count = (end - start as isize + 1) as usize;
-        let items: Vec<String> = list.iter().skip(start).take(count).cloned().collect();
+        let items: Vec<RedisResponse> = list
+            .iter()
+            .skip(start)
+            .take(count)
+            .cloned()
+            .map(|s| RedisResponse::Bulk(s))
+            .collect();
         RedisResponse::Array(items)
     }
 }
@@ -94,7 +100,12 @@ mod tests {
     }
 
     fn av(items: &[&str]) -> RedisResponse {
-        RedisResponse::Array(items.iter().map(|s| s.to_string()).collect())
+        RedisResponse::Array(
+            items
+                .iter()
+                .map(|s| RedisResponse::Bulk(s.to_string()))
+                .collect(),
+        )
     }
 
     #[test]
