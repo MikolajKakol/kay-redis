@@ -71,12 +71,20 @@ impl XAdd {
             );
         }
 
-        let first_seq = if (time==0){
-            1
-        }else {
-        0
+        let next_seq = if time == last_time {
+            match last_seq {
+                Some(x) => x + 1,
+                None => {
+                    if time == 0 {
+                        1
+                    } else {
+                        0
+                    }
+                }
+            }
+        } else {
+            0
         };
-        let next_seq = last_seq.map(|s| s + 1).unwrap_or(first_seq);
         let sequence = self.sequence.unwrap_or(next_seq);
 
         list.push(StreamEntry {
