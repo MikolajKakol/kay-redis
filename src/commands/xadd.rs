@@ -49,7 +49,6 @@ impl XAdd {
         let time = self.time.unwrap();
 
         let list = state.stream_values.entry(self.key.clone()).or_default();
-        let last_item = list.last();
         let last_time = list.last().map(|e| e.time).unwrap_or(0);
         let last_seq = list.last().map(|e| e.sequence);
 
@@ -72,7 +71,12 @@ impl XAdd {
             );
         }
 
-        let next_seq = last_seq.map(|s| s + 1).unwrap_or(0);
+        let first_seq = if (time==0){
+            1
+        }else {
+        0
+        };
+        let next_seq = last_seq.map(|s| s + 1).unwrap_or(first_seq);
         let sequence = self.sequence.unwrap_or(next_seq);
 
         list.push(StreamEntry {
