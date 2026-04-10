@@ -1,12 +1,12 @@
 use crate::response::RedisResponse;
-use crate::server::{ServerState, StreamEntry};
+use crate::server::{ServerState, StreamEntry, StreamEntryId};
 use anyhow::{Result, bail};
 use itertools::Itertools;
 
 pub struct XRange {
     pub key: String,
-    pub time_start: u64,
-    pub time_end: u64,
+    pub time_start: StreamEntryId,
+    pub time_end: StreamEntryId,
 }
 
 impl XRange {
@@ -18,8 +18,8 @@ impl XRange {
 
         Ok(XRange {
             key: args[1].clone(),
-            time_start: args[2].clone().parse::<u64>()?,
-            time_end: args[3].clone().parse::<u64>()?,
+            time_start: StreamEntryId::from_str(&args[2])?,
+            time_end: StreamEntryId::from_str(&args[3])?,
         })
     }
 
@@ -27,18 +27,17 @@ impl XRange {
         let Some(list) = state.stream_values.get(&self.key) else {
             return RedisResponse::NullArray;
         };
-        let len = list.len() as isize;
-        let start_time = self.time_start;
-        let end_time = self.time_end;
+        let start_id = self.time_start;
+        let end_id = self.time_end;
         let l = list
             .iter()
-            .skip_while(|e| e.time < start_time)
-            .take_while_inclusive(|e| e.time < end_time)
+            .skip_while(|e| e.id() < &start_id)
+            .take_while_inclusive(|e| e.id() < &end_id)
             .map(|e| {
                 RedisResponse::Array(vec![
-                    RedisResponse::Bulk(format!("{}-{}", e.time, e.sequence)),
+                    RedisResponse::Bulk(e.id_string()),
                     RedisResponse::Array(
-                        e.value
+                        e.values_ref()
                             .iter()
                             .flat_map(|f| vec![f.0.clone(), f.1.clone()])
                             .map(|s| RedisResponse::Bulk(s))
@@ -63,14 +62,14 @@ mod tests {
     }
 
     fn make_entry(time: u64, sequence: u64, fields: &[(&str, &str)]) -> StreamEntry {
-        StreamEntry {
+        StreamEntry::new(
             time,
             sequence,
-            value: fields
+            fields
                 .iter()
                 .map(|(k, v)| (k.to_string(), v.to_string()))
                 .collect(),
-        }
+        )
     }
 
     fn state_with_entries(key: &str, entries: Vec<StreamEntry>) -> ServerState {

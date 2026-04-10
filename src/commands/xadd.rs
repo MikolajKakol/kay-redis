@@ -61,8 +61,8 @@ impl XAdd {
         }
 
         let list = state.stream_values.entry(self.key.clone()).or_default();
-        let last_time = list.last().map(|e| e.time);
-        let last_seq = list.last().map(|e| e.sequence);
+        let last_time = list.last().map(|e| e.time());
+        let last_seq = list.last().map(|e| e.sequence());
 
         // New time must not be less than the last entry's time
         if let (Some(time), Some(last_time)) = (self.time, last_time)
@@ -99,12 +99,14 @@ impl XAdd {
         };
         let sequence = self.sequence.unwrap_or(next_seq);
 
-        list.push(StreamEntry {
+        let entry = StreamEntry::new(
             time,
             sequence,
-            value: self.values,
-        });
-        RedisResponse::Bulk(format!("{}-{}", time, sequence))
+            self.values,
+        );
+        let id_string = entry.id_string();
+        list.push(entry);
+        RedisResponse::Bulk(id_string)
     }
 }
 
