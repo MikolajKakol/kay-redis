@@ -78,30 +78,12 @@ impl XAdd {
             );
         }
 
-        let time = self.time.unwrap_or_else(|| current_time_ms());
-        let sequence = {
-            let next_seq = if let Some(last_time) = last_time
-                && time == last_time
-            {
-                match last_seq {
-                    Some(x) => x + 1,
-                    None => {
-                        if time == 0 {
-                            1
-                        } else {
-                            0
-                        }
-                    }
-                }
-            } else {
-                if time == 0 {
-                    1
-                } else {
-                    0
-                }
-            };
-            self.sequence.unwrap_or(next_seq)
+        let time = self.time.unwrap_or_else(current_time_ms);
+        let next_seq = match (last_time, last_seq) {
+            (Some(lt), Some(ls)) if time == lt => ls + 1,
+            _ => if time == 0 { 1 } else { 0 },
         };
+        let sequence = self.sequence.unwrap_or(next_seq);
 
         list.push(StreamEntry {
             time,
