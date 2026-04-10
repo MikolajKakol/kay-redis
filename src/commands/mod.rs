@@ -87,9 +87,108 @@ impl RedisCommand {
     }
 }
 
+fn is_resp_metadata(line: &str) -> bool {
+    let mut chars = line.chars();
+    matches!(chars.next(), Some('*') | Some('$'))
+        && chars.next().map_or(false, |c| c.is_ascii_digit())
+}
+
 fn parse_resp_args(text: &str) -> Vec<String> {
     text.lines()
-        .filter(|line| !line.starts_with('*') && !line.starts_with('$') && !line.is_empty())
+        .filter(|line| !line.is_empty() && !is_resp_metadata(line))
         .map(|s| s.trim_end_matches('\r').to_string())
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_resp_args;
+
+    #[test]
+    fn empty_input_returns_empty_vec() {
+        assert_eq!(parse_resp_args(""), Vec::<String>::new());
+    }
+
+    #[test]
+    fn only_metadata_lines_returns_empty_vec() {
+        // All lines are RESP array-count (*) or bulk-string-length ($) lines
+        let input = "*1\r\n$4\r\n";
+        assert_eq!(parse_resp_args(input), Vec::<String>::new());
+    }
+
+    #[test]
+    fn parses_ping_command() {
+        let input = "*1\r\n$4\r\nPING\r\n";
+        assert_eq!(parse_resp_args(input), vec!["PING"]);
+    }
+
+    #[test]
+    fn parses_set_command_with_multiple_args() {
+        let input = "*3\r\n$3\r\nSET\r\n$3\r\nkey\r\n$5\r\nvalue\r\n";
+        assert_eq!(parse_resp_args(input), vec!["SET", "key", "value"]);
+    }
+
+    #[test]
+    fn strips_trailing_carriage_return_from_each_arg() {
+        // Lines ending with \r\n: the \r must be removed from each extracted arg
+        let input = "ECHO\r\nhello\r\n";
+        assert_eq!(parse_resp_args(input), vec!["ECHO", "hello"]);
+    }
+
+    #[test]
+    fn handles_lf_only_line_endings() {
+        let input = "*2\n$4\nECHO\n$5\nhello\n";
+        assert_eq!(parse_resp_args(input), vec!["ECHO", "hello"]);
+    }
+
+    #[test]
+    fn filters_standalone_empty_lines() {
+        let input = "\nPING\n\n";
+        assert_eq!(parse_resp_args(input), vec!["PING"]);
+    }
+
+    #[test]
+    fn filters_resp_array_count_lines() {
+        // *N lines (N is a digit) are RESP metadata and must be dropped
+        let input = "*3\nSET\nfoo\nbar\n";
+        assert_eq!(parse_resp_args(input), vec!["SET", "foo", "bar"]);
+    }
+
+    #[test]
+    fn filters_resp_bulk_string_length_lines() {
+        // $N lines (N is a digit) are RESP metadata and must be dropped
+        let input = "$3\nSET\n$3\nfoo\n$3\nbar\n";
+        assert_eq!(parse_resp_args(input), vec!["SET", "foo", "bar"]);
+    }
+
+    #[test]
+    fn bare_asterisk_arg_is_preserved() {
+        // XADD uses a bare `*` to request an auto-generated entry ID; it must NOT be filtered
+        let input =
+            "*5\r\n$4\r\nXADD\r\n$10\r\nstream_key\r\n$1\r\n*\r\n$3\r\nfoo\r\n$3\r\nbar\r\n";
+        assert_eq!(
+            parse_resp_args(input),
+            vec!["XADD", "stream_key", "*", "foo", "bar"]
+        );
+    }
+
+    #[test]
+    fn preserves_values_starting_with_other_special_chars() {
+        // Values that do NOT start with * or $ must pass through unchanged
+        let input = "*2\r\n$4\r\nECHO\r\n$3\r\n+OK\r\n";
+        assert_eq!(parse_resp_args(input), vec!["ECHO", "+OK"]);
+    }
+
+    #[test]
+    fn parses_blpop_with_timeout() {
+        let input = "*3\r\n$5\r\nBLPOP\r\n$6\r\nmylist\r\n$1\r\n0\r\n";
+        assert_eq!(parse_resp_args(input), vec!["BLPOP", "mylist", "0"]);
+    }
+
+    #[test]
+    fn command_name_is_case_preserved() {
+        // parse_resp_args must not alter case; uppercasing happens in RedisCommand::parse
+        let input = "*1\r\n$4\r\nping\r\n";
+        assert_eq!(parse_resp_args(input), vec!["ping"]);
+    }
 }

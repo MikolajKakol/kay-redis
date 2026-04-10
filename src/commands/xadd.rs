@@ -1,3 +1,4 @@
+use crate::current_time_ms;
 use crate::response::RedisResponse;
 use crate::server::{ServerState, StreamEntry};
 use anyhow::{Result, bail};
@@ -12,23 +13,28 @@ pub struct XAdd {
 impl XAdd {
     pub fn parse(args: &[String]) -> Result<Self> {
         if args.len() < 5 {
+            println!("{:?}", args);
             bail!("XADD requires key, id, field and value");
         }
         let (time, sequence) = {
-            let (time_str, seq_str) = args[2]
-                .split_once('-')
-                .ok_or_else(|| anyhow::anyhow!("Invalid id format, expected <ms>-<seq>"))?;
-            let time = if time_str == "*" {
-                None
+            if args[2] == "*" {
+                (None, None)
             } else {
-                Some(time_str.parse::<u64>()?)
-            };
-            let sequence = if seq_str == "*" {
-                None
-            } else {
-                Some(seq_str.parse::<u64>()?)
-            };
-            (time, sequence)
+                let (time_str, seq_str) = args[2]
+                    .split_once('-')
+                    .ok_or_else(|| anyhow::anyhow!("Invalid id format, expected <ms>-<seq>"))?;
+                let time = if time_str == "*" {
+                    None
+                } else {
+                    Some(time_str.parse::<u64>()?)
+                };
+                let sequence = if seq_str == "*" {
+                    None
+                } else {
+                    Some(seq_str.parse::<u64>()?)
+                };
+                (time, sequence)
+            }
         };
 
         Ok(XAdd {
@@ -46,14 +52,14 @@ impl XAdd {
             );
         }
 
-        let time = self.time.unwrap();
-
         let list = state.stream_values.entry(self.key.clone()).or_default();
-        let last_time = list.last().map(|e| e.time).unwrap_or(0);
+        let last_time = list.last().map(|e| e.time);
         let last_seq = list.last().map(|e| e.sequence);
 
         // New time must not be less than the last entry's time
-        if time < last_time {
+        if let (Some(time), Some(last_time)) = (self.time, last_time)
+            && last_time > time
+        {
             return RedisResponse::Error(
                 "The ID specified in XADD is equal or smaller than the target stream top item"
                     .to_string(),
@@ -61,8 +67,9 @@ impl XAdd {
         }
 
         // When times are equal, sequence must be strictly greater
-        if let (Some(sequence), Some(last_seq)) = (self.sequence, last_seq)
-            && time == last_time
+        if last_time != None
+            && let (Some(sequence), Some(last_seq)) = (self.sequence, last_seq)
+            && self.time == last_time
             && last_seq >= sequence
         {
             return RedisResponse::Error(
@@ -71,9 +78,9 @@ impl XAdd {
             );
         }
 
-      
+        let time = self.time.unwrap_or_else(|| current_time_ms());
         let sequence = {
-            let next_seq = if time == last_time {
+            let next_seq = if Some(time) == last_time {
                 match last_seq {
                     Some(x) => x + 1,
                     None => {
