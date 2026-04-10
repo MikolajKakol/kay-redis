@@ -80,7 +80,9 @@ impl XAdd {
 
         let time = self.time.unwrap_or_else(|| current_time_ms());
         let sequence = {
-            let next_seq = if Some(time) == last_time {
+            let next_seq = if let Some(last_time) = last_time
+                && time == last_time
+            {
                 match last_seq {
                     Some(x) => x + 1,
                     None => {
@@ -92,7 +94,11 @@ impl XAdd {
                     }
                 }
             } else {
-                0
+                if time == 0 {
+                    1
+                } else {
+                    0
+                }
             };
             self.sequence.unwrap_or(next_seq)
         };
