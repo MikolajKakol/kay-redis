@@ -1,6 +1,39 @@
 [
   {
     "label": "cargo run",
-    "command": "cargo run"
-  }
+    "command": "cargo",
+    "args": ["run"],
+    "use_new_terminal": true,
+    "allow_concurrent_runs": false,
+  },
+  {
+    "label": "cargo build",
+    "command": "cargo",
+    "args": ["build"],
+  },
+  {
+    "label": "cargo build --release",
+    "command": "cargo",
+    "args": ["build", "--release"],
+  },
+  {
+    "label": "cargo check",
+    "command": "cargo",
+    "args": ["check"],
+  },
+  {
+    "label": "cargo test",
+    "command": "cargo",
+    "args": ["test"],
+  },
+  {
+    "label": "cargo test -- --nocapture",
+    "command": "cargo",
+    "args": ["test", "--", "--nocapture"],
+  },
+  {
+    "label": "cargo clippy",
+    "command": "cargo",
+    "args": ["clippy", "--", "-D", "warnings"],
+  },
 ]
