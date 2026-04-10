@@ -5,8 +5,8 @@ use itertools::Itertools;
 
 pub struct XRange {
     pub key: String,
-    pub time_start: StreamEntryId,
-    pub time_end: StreamEntryId,
+    pub time_start: Option<StreamEntryId>,
+    pub time_end: Option<StreamEntryId>,
 }
 
 impl XRange {
@@ -18,8 +18,8 @@ impl XRange {
 
         Ok(XRange {
             key: args[1].clone(),
-            time_start: StreamEntryId::from_str(&args[2])?,
-            time_end: StreamEntryId::from_str(&args[3])?,
+            time_start: if args[2] == "-" { None } else { Some(StreamEntryId::from_str(&args[2])?) },
+            time_end: if args[3] == "+" { None } else { Some(StreamEntryId::from_str(&args[3])?) },
         })
     }
 
@@ -31,8 +31,8 @@ impl XRange {
         let end_id = self.time_end;
         let l = list
             .iter()
-            .skip_while(|e| e.id() < &start_id)
-            .take_while_inclusive(|e| e.id() < &end_id)
+            .skip_while(|e| if let Some(start_id) = &start_id { e.id() < &start_id } else { false })
+            .take_while_inclusive(|e| if let Some(end_id) = &end_id { e.id() < &end_id } else { true })
             .map(|e| {
                 RedisResponse::Array(vec![
                     RedisResponse::Bulk(e.id_string()),
