@@ -9,14 +9,14 @@ pub struct XRead {
 
 impl XRead {
     pub fn parse(args: &[String]) -> Result<Self> {
-        if args.len() < 3 {
+        if args.len() < 4 {
             println!("{:?}", args);
             bail!("XREAD requires key and id");
         }
 
         Ok(XRead {
-            key: args[1].clone(),
-            id: StreamEntryId::from_str(&args[2])?,
+            key: args[2].clone(),
+            id: StreamEntryId::from_str(&args[3])?,
         })
     }
 
@@ -25,23 +25,26 @@ impl XRead {
             return RedisResponse::NullArray;
         };
         let id = self.id;
-        let item = list.iter().find(|e| e.id() == &id).map(|e| {
-            RedisResponse::Array(vec![
-                RedisResponse::Bulk(e.id_string()),
-                RedisResponse::Array(
-                    e.values_ref()
-                        .iter()
-                        .flat_map(|f| vec![f.0.clone(), f.1.clone()])
-                        .map(|s| RedisResponse::Bulk(s))
-                        .collect(),
-                ),
-            ])
-        });
-
-        match item {
-            Some(i) => i,
-            None => RedisResponse::Array(vec![]),
-        }
+        let l = list
+                 .iter()
+                 .take_while(|e| {
+                     e.id() >= &id && e.id().time() == id.time()
+                 })
+                 .map(|e| {
+                     RedisResponse::Array(vec![
+                         RedisResponse::Bulk(e.id_string()),
+                         RedisResponse::Array(
+                             e.values_ref()
+                                 .iter()
+                                 .flat_map(|f| vec![f.0.clone(), f.1.clone()])
+                                 .map(|s| RedisResponse::Bulk(s))
+                                 .collect(),
+                         ),
+                     ])
+                 })
+                 .collect::<Vec<_>>();
+     
+             RedisResponse::Array(l)
     }
 }
 

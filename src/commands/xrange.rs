@@ -1,7 +1,6 @@
 use crate::response::RedisResponse;
-use crate::server::{ServerState, StreamEntry, StreamEntryId};
+use crate::server::{ServerState, StreamEntryId};
 use anyhow::{Result, bail};
-use itertools::Itertools;
 
 pub struct XRange {
     pub key: String,
