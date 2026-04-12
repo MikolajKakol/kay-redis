@@ -11,6 +11,7 @@ mod set;
 mod type_;
 mod xadd;
 mod xrange;
+mod xread;
 
 use blpop::BLPop;
 use echo::Echo;
@@ -25,6 +26,7 @@ use set::Set;
 use type_::Type;
 use xadd::XAdd;
 use xrange::XRange;
+use xread::XRead;
 
 use anyhow::{Result, bail};
 use std::cell::RefCell;
@@ -47,6 +49,7 @@ pub enum RedisCommand {
     BLPop(BLPop),
     XAdd(XAdd),
     XRange(XRange),
+    XRead(XRead),
 }
 
 impl RedisCommand {
@@ -69,6 +72,7 @@ impl RedisCommand {
             "BLPOP" => Ok(RedisCommand::BLPop(BLPop::parse(&args)?)),
             "XADD" => Ok(RedisCommand::XAdd(XAdd::parse(&args)?)),
             "XRANGE" => Ok(RedisCommand::XRange(XRange::parse(&args)?)),
+            "XREAD" => Ok(RedisCommand::XRead(XRead::parse(&args)?)),
             cmd => bail!("Unknown command: {cmd}"),
         }
     }
@@ -88,6 +92,7 @@ impl RedisCommand {
             RedisCommand::BLPop(cmd) => cmd.execute(server).await,
             RedisCommand::XAdd(cmd) => Ok(cmd.execute(&mut *server.borrow_mut())),
             RedisCommand::XRange(cmd) => Ok(cmd.execute(&*server.borrow())),
+            RedisCommand::XRead(cmd) => Ok(cmd.execute(&*server.borrow())),
         }
     }
 }

@@ -18,8 +18,16 @@ impl XRange {
 
         Ok(XRange {
             key: args[1].clone(),
-            time_start: if args[2] == "-" { None } else { Some(StreamEntryId::from_str(&args[2])?) },
-            time_end: if args[3] == "+" { None } else { Some(StreamEntryId::from_str(&args[3])?) },
+            time_start: if args[2] == "-" {
+                None
+            } else {
+                Some(StreamEntryId::from_str(&args[2])?)
+            },
+            time_end: if args[3] == "+" {
+                None
+            } else {
+                Some(StreamEntryId::from_str(&args[3])?)
+            },
         })
     }
 
@@ -31,8 +39,20 @@ impl XRange {
         let end_id = self.time_end;
         let l = list
             .iter()
-            .skip_while(|e| if let Some(start_id) = &start_id { e.id() < &start_id } else { false })
-            .take_while_inclusive(|e| if let Some(end_id) = &end_id { e.id() < &end_id } else { true })
+            .skip_while(|e| {
+                if let Some(start_id) = &start_id {
+                    e.id() < &start_id
+                } else {
+                    false
+                }
+            })
+            .take_while(|e| {
+                if let Some(end_id) = &end_id {
+                    e.id() <= end_id
+                } else {
+                    true
+                }
+            })
             .map(|e| {
                 RedisResponse::Array(vec![
                     RedisResponse::Bulk(e.id_string()),
@@ -88,13 +108,13 @@ mod tests {
         let cmd = XRange::parse(&args(&[
             "XRANGE",
             "mykey",
-            "1526985054069",
-            "1526985054079",
+            "1526985054069-0",
+            "1526985054079-0",
         ]))
         .unwrap();
         assert_eq!(cmd.key, "mykey");
-        assert_eq!(cmd.time_start, 1526985054069);
-        assert_eq!(cmd.time_end, 1526985054079);
+        assert_eq!(cmd.time_start, Some(StreamEntryId::new(1526985054069, 0)));
+        assert_eq!(cmd.time_end, Some(StreamEntryId::new(1526985054079, 0)));
     }
 
     #[test]
@@ -119,8 +139,8 @@ mod tests {
         let state = ServerState::default();
         let cmd = XRange {
             key: "missing".to_string(),
-            time_start: 0,
-            time_end: 9999,
+            time_start: Some(StreamEntryId::new(0, 0)),
+            time_end: Some(StreamEntryId::new(9999, 0)),
         };
         assert_eq!(cmd.execute(&state), RedisResponse::NullArray);
     }
@@ -147,8 +167,8 @@ mod tests {
         );
         let cmd = XRange {
             key: "some_key".to_string(),
-            time_start: 1526985054069,
-            time_end: 1526985054079,
+            time_start: Some(StreamEntryId::new(1526985054069, 0)),
+            time_end: Some(StreamEntryId::new(1526985054079, 0)),
         };
         let response = cmd.execute(&state);
 
@@ -171,8 +191,8 @@ mod tests {
         );
         let cmd = XRange {
             key: "k".to_string(),
-            time_start: 200,
-            time_end: 300,
+            time_start: Some(StreamEntryId::new(200, 0)),
+            time_end: Some(StreamEntryId::new(300, 0)),
         };
         let response = cmd.execute(&state);
         let RedisResponse::Array(outer) = response else {
@@ -193,8 +213,8 @@ mod tests {
         );
         let cmd = XRange {
             key: "k".to_string(),
-            time_start: 100,
-            time_end: 200,
+            time_start: Some(StreamEntryId::new(100, 0)),
+            time_end: Some(StreamEntryId::new(200, 0)),
         };
         let response = cmd.execute(&state);
         let RedisResponse::Array(outer) = response else {
@@ -214,8 +234,8 @@ mod tests {
         );
         let cmd = XRange {
             key: "k".to_string(),
-            time_start: 200,
-            time_end: 400,
+            time_start: Some(StreamEntryId::new(200, 0)),
+            time_end: Some(StreamEntryId::new(400, 0)),
         };
         let response = cmd.execute(&state);
         let RedisResponse::Array(outer) = response else {
@@ -238,8 +258,8 @@ mod tests {
         );
         let cmd = XRange {
             key: "k".to_string(),
-            time_start: 1526985054069,
-            time_end: 1526985054069,
+            time_start: Some(StreamEntryId::new(1526985054069, 0)),
+            time_end: Some(StreamEntryId::new(1526985054069, 0)),
         };
         let response = cmd.execute(&state);
         let RedisResponse::Array(outer) = response else {
