@@ -42,12 +42,10 @@ impl XRead {
             })
             .collect::<Vec<_>>();
 
-        RedisResponse::Array(
-            vec![
-                RedisResponse::Bulk(self.key.clone()),
-                RedisResponse::Array(l),
-            ]
-        )
+        RedisResponse::Array(vec![RedisResponse::Array(vec![
+            RedisResponse::Bulk(self.key.clone()),
+            RedisResponse::Array(l),
+        ])])
     }
 }
 
