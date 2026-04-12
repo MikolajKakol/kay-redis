@@ -26,25 +26,28 @@ impl XRead {
         };
         let id = self.id;
         let l = list
-                 .iter()
-                 .take_while(|e| {
-                     e.id() >= &id && e.id().time() == id.time()
-                 })
-                 .map(|e| {
-                     RedisResponse::Array(vec![
-                         RedisResponse::Bulk(e.id_string()),
-                         RedisResponse::Array(
-                             e.values_ref()
-                                 .iter()
-                                 .flat_map(|f| vec![f.0.clone(), f.1.clone()])
-                                 .map(|s| RedisResponse::Bulk(s))
-                                 .collect(),
-                         ),
-                     ])
-                 })
-                 .collect::<Vec<_>>();
-     
-             RedisResponse::Array(l)
+            .iter()
+            .take_while(|e| e.id() >= &id && e.id().time() == id.time())
+            .map(|e| {
+                RedisResponse::Array(vec![
+                    RedisResponse::Bulk(e.id_string()),
+                    RedisResponse::Array(
+                        e.values_ref()
+                            .iter()
+                            .flat_map(|f| vec![f.0.clone(), f.1.clone()])
+                            .map(|s| RedisResponse::Bulk(s))
+                            .collect(),
+                    ),
+                ])
+            })
+            .collect::<Vec<_>>();
+
+        RedisResponse::Array(
+            vec![
+                RedisResponse::Bulk(self.key.clone()),
+                RedisResponse::Array(l),
+            ]
+        )
     }
 }
 
