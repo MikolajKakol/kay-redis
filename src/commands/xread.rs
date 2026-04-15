@@ -1,18 +1,9 @@
-use std::collections::HashSet;
-use std::collections::hash_map::Keys;
-
 use crate::response::RedisResponse;
-use crate::server::{ServerState, StreamEntryId};
+use crate::server::{ServerState, StreamEntry, StreamEntryId};
 use anyhow::{Result, bail};
 
 pub struct XRead {
     pub keys: Vec<(String, StreamEntryId)>,
-}
-
-impl XRead {
-    fn keys(&self) -> HashSet<&str> {
-        self.keys.iter().map(|(key, _)| key.as_str()).collect()
-    }
 }
 
 impl XRead {
@@ -36,12 +27,12 @@ impl XRead {
     }
 
     pub fn execute(self, state: &ServerState) -> RedisResponse {
-        let key_set: HashSet<&str> = self.keys();
-        state
-            .stream_values
+        self.keys
             .iter()
-            .filter(|(key, _)| key_set.contains(key.as_str()))
-            .map(|(v, l)| {
+            .map(|v| {
+                let v = &v.0;
+                let vec: Vec<StreamEntry> = Vec::new();
+                let l = state.stream_values.get(v.as_str()).unwrap_or(&vec);
                 let id = self.keys.iter().find(|k| k.0 == *v).unwrap().1.clone();
                 let l = l
                     .iter()
@@ -59,10 +50,10 @@ impl XRead {
                         ])
                     })
                     .collect();
-                RedisResponse::Array(vec![RedisResponse::Array(vec![
+                RedisResponse::Array(vec![
                     RedisResponse::Bulk(v.to_string()),
                     RedisResponse::Array(l),
-                ])])
+                ])
             })
             .collect()
     }
