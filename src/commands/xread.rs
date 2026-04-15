@@ -1,10 +1,18 @@
+use std::collections::HashSet;
+use std::collections::hash_map::Keys;
+
 use crate::response::RedisResponse;
 use crate::server::{ServerState, StreamEntryId};
 use anyhow::{Result, bail};
 
 pub struct XRead {
-    pub key: String,
-    pub id: StreamEntryId,
+    pub keys: Vec<(String, StreamEntryId)>,
+}
+
+impl XRead {
+    fn keys(&self) -> HashSet<&str> {
+        self.keys.iter().map(|(key, _)| key.as_str()).collect()
+    }
 }
 
 impl XRead {
@@ -14,38 +22,49 @@ impl XRead {
             bail!("XREAD requires key and id");
         }
 
-        Ok(XRead {
-            key: args[2].clone(),
-            id: StreamEntryId::from_str(&args[3])?,
-        })
+        let half = args.len() / 2 - 1;
+        let keys = &args[2..2 + half];
+        let ids = &args[2 + half..];
+
+        let keys: Result<Vec<(String, StreamEntryId)>> = keys
+            .iter()
+            .zip(ids)
+            .map(|(key, id_str)| Ok((key.clone(), StreamEntryId::from_str(id_str)?)))
+            .collect();
+
+        Ok(XRead { keys: keys? })
     }
 
     pub fn execute(self, state: &ServerState) -> RedisResponse {
-        let Some(list) = state.stream_values.get(&self.key) else {
-            return RedisResponse::NullArray;
-        };
-        let id = self.id;
-        let l = list
+        let key_set: HashSet<&str> = self.keys();
+        state
+            .stream_values
             .iter()
-            .take_while(|e| e.id() >= &id && e.id().time() == id.time())
-            .map(|e| {
-                RedisResponse::Array(vec![
-                    RedisResponse::Bulk(e.id_string()),
-                    RedisResponse::Array(
-                        e.values_ref()
-                            .iter()
-                            .flat_map(|f| vec![f.0.clone(), f.1.clone()])
-                            .map(|s| RedisResponse::Bulk(s))
-                            .collect(),
-                    ),
-                ])
+            .filter(|(key, _)| key_set.contains(key.as_str()))
+            .map(|(v, l)| {
+                let id = self.keys.iter().find(|k| k.0 == *v).unwrap().1.clone();
+                let l = l
+                    .iter()
+                    .take_while(|e| e.id() >= &id && e.id().time() == id.time())
+                    .map(|e| {
+                        RedisResponse::Array(vec![
+                            RedisResponse::Bulk(e.id_string()),
+                            RedisResponse::Array(
+                                e.values_ref()
+                                    .iter()
+                                    .flat_map(|f| vec![f.0.clone(), f.1.clone()])
+                                    .map(|s| RedisResponse::Bulk(s))
+                                    .collect(),
+                            ),
+                        ])
+                    })
+                    .collect();
+                RedisResponse::Array(vec![RedisResponse::Array(vec![
+                    RedisResponse::Bulk(v.to_string()),
+                    RedisResponse::Array(l),
+                ])])
             })
-            .collect::<Vec<_>>();
-
-        RedisResponse::Array(vec![RedisResponse::Array(vec![
-            RedisResponse::Bulk(self.key.clone()),
-            RedisResponse::Array(l),
-        ])])
+            .collect()
     }
 }
 

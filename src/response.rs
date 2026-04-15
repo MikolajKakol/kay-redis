@@ -33,6 +33,12 @@ impl RedisResponse {
     }
 }
 
+impl FromIterator<RedisResponse> for RedisResponse {
+    fn from_iter<I: IntoIterator<Item = RedisResponse>>(iter: I) -> Self {
+        RedisResponse::Array(iter.into_iter().collect())
+    }
+}
+
 pub async fn write_response(stream: &mut TcpStream, response: RedisResponse) -> Result<()> {
     stream.write_all(&response.to_bytes()).await?;
     Ok(())
