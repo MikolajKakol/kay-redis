@@ -19,18 +19,25 @@ impl LPop {
         })
     }
     pub fn execute(self, state: &mut ServerState) -> RedisResponse {
-        let list = state.list_values.entry(self.key).or_default();
         if let Some(count) = self.count {
-            let items: Vec<RedisResponse> = (0..count)
-                .filter_map(|_| list.pop_front())
-                .map(|s| RedisResponse::Bulk(s))
-                .collect();
+            let items: Vec<RedisResponse> = state
+                .list_values
+                .get_mut(&self.key)
+                .map(|list| {
+                    (0..count)
+                        .filter_map(|_| list.pop_front())
+                        .map(RedisResponse::Bulk)
+                        .collect()
+                })
+                .unwrap_or_default();
             RedisResponse::Array(items)
         } else {
-            match list.pop_front() {
-                Some(value) => RedisResponse::Bulk(value),
-                None => RedisResponse::Null,
-            }
+            state
+                .list_values
+                .get_mut(&self.key)
+                .and_then(|list| list.pop_front())
+                .map(RedisResponse::Bulk)
+                .unwrap_or(RedisResponse::Null)
         }
     }
 }

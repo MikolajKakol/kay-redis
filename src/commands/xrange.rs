@@ -1,5 +1,5 @@
 use crate::response::RedisResponse;
-use crate::server::{ServerState, StreamEntryId, StreamKey};
+use crate::server::{ServerState, StreamEntry, StreamEntryId, StreamKey};
 use anyhow::{Result, bail};
 
 pub struct XRange {
@@ -52,18 +52,7 @@ impl XRange {
                     true
                 }
             })
-            .map(|e| {
-                RedisResponse::Array(vec![
-                    RedisResponse::Bulk(e.id_string()),
-                    RedisResponse::Array(
-                        e.values_ref()
-                            .iter()
-                            .flat_map(|f| vec![f.0.clone(), f.1.clone()])
-                            .map(|s| RedisResponse::Bulk(s))
-                            .collect(),
-                    ),
-                ])
-            })
+            .map(StreamEntry::to_redis_response)
             .collect::<Vec<_>>();
 
         RedisResponse::Array(l)

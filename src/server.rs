@@ -1,8 +1,11 @@
 use anyhow::Result;
 use std::cmp::Ordering;
 use std::collections::{HashMap, VecDeque};
+use std::ops::Deref;
 use std::rc::Rc;
 use tokio::sync::Notify;
+
+use crate::response::RedisResponse;
 
 #[derive(Default)]
 pub struct ServerState {
@@ -15,8 +18,25 @@ pub struct ServerState {
 
 #[derive(Debug, Clone, PartialEq, Hash, Eq)]
 pub struct ListKey(pub String);
+
+impl Deref for ListKey {
+    type Target = str;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Hash, Eq)]
 pub struct StreamKey(pub String);
+
+impl Deref for StreamKey {
+    type Target = str;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
 
 pub struct EntryValue {
     pub value: String,
@@ -54,6 +74,24 @@ impl StreamEntry {
 
     pub fn id_string(&self) -> String {
         format!("{}-{}", self.id.time, self.id.sequence)
+    }
+
+    pub fn to_redis_response(&self) -> RedisResponse {
+        let e = self;
+        RedisResponse::Array(vec![
+            RedisResponse::Bulk(e.id_string()),
+            RedisResponse::Array(
+                e.values_ref()
+                    .iter()
+                    .flat_map(|f| {
+                        [
+                            RedisResponse::Bulk(f.0.clone()),
+                            RedisResponse::Bulk(f.1.clone()),
+                        ]
+                    })
+                    .collect(),
+            ),
+        ])
     }
 }
 

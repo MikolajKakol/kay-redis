@@ -1,5 +1,5 @@
 use crate::response::RedisResponse;
-use crate::server::{ServerState, StreamEntryId, StreamKey};
+use crate::server::{ServerState, StreamEntry, StreamEntryId, StreamKey};
 use anyhow::{Result, bail};
 
 pub struct XRead {
@@ -42,22 +42,7 @@ impl XRead {
                     .map(|list| {
                         list.iter()
                             .skip_while(|e| e.id() <= &id)
-                            .map(|e| {
-                                RedisResponse::Array(vec![
-                                    RedisResponse::Bulk(e.id_string()),
-                                    RedisResponse::Array(
-                                        e.values_ref()
-                                            .iter()
-                                            .flat_map(|f| {
-                                                [
-                                                    RedisResponse::Bulk(f.0.clone()),
-                                                    RedisResponse::Bulk(f.1.clone()),
-                                                ]
-                                            })
-                                            .collect(),
-                                    ),
-                                ])
-                            })
+                            .map(StreamEntry::to_redis_response)
                             .collect::<Vec<_>>()
                     })
                     .unwrap_or_default();
@@ -126,8 +111,14 @@ mod tests {
     fn parse_multiple_keys() {
         let cmd = XRead::parse(&args(&["XREAD", "STREAMS", "k1", "k2", "0-0", "5-1"])).unwrap();
         assert_eq!(cmd.keys.len(), 2);
-        assert_eq!(cmd.keys[0], (StreamKey("k1".to_string()), StreamEntryId::new(0, 0)));
-        assert_eq!(cmd.keys[1], (StreamKey("k2".to_string()), StreamEntryId::new(5, 1)));
+        assert_eq!(
+            cmd.keys[0],
+            (StreamKey("k1".to_string()), StreamEntryId::new(0, 0))
+        );
+        assert_eq!(
+            cmd.keys[1],
+            (StreamKey("k2".to_string()), StreamEntryId::new(5, 1))
+        );
     }
 
     #[test]

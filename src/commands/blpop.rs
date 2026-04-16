@@ -24,57 +24,41 @@ impl BLPop {
     }
 
     pub async fn execute(self, server: &Rc<RefCell<ServerState>>) -> Result<RedisResponse> {
-        let popped = {
-            server
+        loop {
+            let popped = server
                 .borrow_mut()
                 .list_values
-                .entry(self.key.clone())
-                .or_default()
-                .pop_front()
-        };
-        if let Some(value) = popped {
-            return Ok(RedisResponse::Array(vec![
-                RedisResponse::Bulk(self.key.0.clone()),
-                RedisResponse::Bulk(value),
-            ]));
-        }
+                .get_mut(&self.key)
+                .and_then(|list| list.pop_front());
 
-        let notify = {
-            if let Some(n) = server.borrow().list_waiters.get(&self.key) {
-                n.clone()
+            if let Some(value) = popped {
+                return Ok(RedisResponse::Array(vec![
+                    RedisResponse::Bulk(self.key.to_string()),
+                    RedisResponse::Bulk(value),
+                ]));
+            }
+
+            let notify = {
+                if let Some(n) = server.borrow().list_waiters.get(&self.key) {
+                    n.clone()
+                } else {
+                    let n = Rc::new(Notify::default());
+                    server
+                        .borrow_mut()
+                        .list_waiters
+                        .insert(self.key.clone(), n.clone());
+                    n
+                }
+            };
+
+            if self.timeout > 0.0 {
+                let duration = Duration::from_millis((self.timeout * 1000.0) as u64);
+                if timeout(duration, notify.notified()).await.is_err() {
+                    return Ok(RedisResponse::NullArray);
+                }
             } else {
-                let n = Rc::new(Notify::default());
-                server
-                    .borrow_mut()
-                    .list_waiters
-                    .insert(self.key.clone(), n.clone());
-                n
+                notify.notified().await;
             }
-        };
-
-        if self.timeout > 0.0 {
-            let duration = Duration::from_millis((self.timeout * 1000.0) as u64);
-            if let Err(_) = timeout(duration, notify.notified()).await {
-                return Ok(RedisResponse::NullArray);
-            }
-        } else {
-            notify.notified().await;
-        }
-
-        let popped = {
-            let mut state = server.borrow_mut();
-            state
-                .list_values
-                .entry(self.key.clone())
-                .or_default()
-                .pop_front()
-        };
-        match popped {
-            Some(value) => Ok(RedisResponse::Array(vec![
-                RedisResponse::Bulk(self.key.0.clone()),
-                RedisResponse::Bulk(value),
-            ])),
-            None => Ok(RedisResponse::NullArray),
         }
     }
 }
@@ -340,36 +324,6 @@ mod tests {
                         RedisResponse::Bulk("item".to_string()),
                     ])
                 );
-            })
-            .await;
-    }
-
-    #[tokio::test(flavor = "current_thread")]
-    async fn execute_returns_null_when_notified_with_empty_list() {
-        let local = LocalSet::new();
-        local
-            .run_until(async {
-                let server = empty_server();
-                let server_for_notify = Rc::clone(&server);
-
-                spawn_local(async move {
-                    tokio::task::yield_now().await;
-                    // notify without pushing anything — blpop should return Null
-                    if let Some(notify) = server_for_notify
-                        .borrow()
-                        .list_waiters
-                        .get(&ListKey("k".to_string()))
-                    {
-                        notify.notify_one();
-                    }
-                });
-
-                let cmd = BLPop {
-                    key: ListKey("k".to_string()),
-                    timeout: 0.0,
-                };
-                let result = cmd.execute(&server).await.unwrap();
-                assert_eq!(result, RedisResponse::NullArray);
             })
             .await;
     }
