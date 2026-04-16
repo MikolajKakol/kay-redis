@@ -1,9 +1,9 @@
 use crate::response::RedisResponse;
-use crate::server::ServerState;
+use crate::server::{ListKey, ServerState};
 use anyhow::{Result, bail};
 
 pub struct LRange {
-    pub key: String,
+    pub key: ListKey,
     pub start: isize,
     pub end: isize,
 }
@@ -14,12 +14,12 @@ impl LRange {
             bail!("LRANGE requires key, start, and end");
         }
         Ok(LRange {
-            key: args[1].clone(),
+            key: ListKey(args[1].clone()),
             start: args[2].parse()?,
             end: args[3].parse()?,
         })
     }
-    pub fn execute(&self, state: &ServerState) -> RedisResponse {
+    pub fn execute(self, state: &ServerState) -> RedisResponse {
         let Some(list) = state.list_values.get(&self.key) else {
             return RedisResponse::Array(vec![]);
         };
@@ -62,7 +62,7 @@ mod tests {
     fn state_with_list(key: &str, items: &[&str]) -> ServerState {
         let mut state = ServerState::default();
         let list: VecDeque<String> = items.iter().map(|s| s.to_string()).collect();
-        state.list_values.insert(key.to_string(), list);
+        state.list_values.insert(ListKey(key.to_string()), list);
         state
     }
 
@@ -71,7 +71,7 @@ mod tests {
     #[test]
     fn parse_valid() {
         let cmd = LRange::parse(&args(&["LRANGE", "mykey", "0", "10"])).unwrap();
-        assert_eq!(cmd.key, "mykey");
+        assert_eq!(cmd.key, ListKey("mykey".to_string()));
         assert_eq!(cmd.start, 0);
         assert_eq!(cmd.end, 10);
     }
@@ -112,7 +112,7 @@ mod tests {
     fn execute_full_range_0_to_minus1() {
         let state = five_elem_state();
         let cmd = LRange {
-            key: "mylist".to_string(),
+            key: ListKey("mylist".to_string()),
             start: 0,
             end: -1,
         };
@@ -123,7 +123,7 @@ mod tests {
     fn execute_partial_range() {
         let state = five_elem_state();
         let cmd = LRange {
-            key: "mylist".to_string(),
+            key: ListKey("mylist".to_string()),
             start: 1,
             end: 3,
         };
@@ -134,7 +134,7 @@ mod tests {
     fn execute_single_element() {
         let state = five_elem_state();
         let cmd = LRange {
-            key: "mylist".to_string(),
+            key: ListKey("mylist".to_string()),
             start: 2,
             end: 2,
         };
@@ -145,7 +145,7 @@ mod tests {
     fn execute_negative_start() {
         let state = five_elem_state();
         let cmd = LRange {
-            key: "mylist".to_string(),
+            key: ListKey("mylist".to_string()),
             start: -2,
             end: -1,
         };
@@ -156,7 +156,7 @@ mod tests {
     fn execute_negative_end() {
         let state = five_elem_state();
         let cmd = LRange {
-            key: "mylist".to_string(),
+            key: ListKey("mylist".to_string()),
             start: 0,
             end: -2,
         };
@@ -167,7 +167,7 @@ mod tests {
     fn execute_start_greater_than_end_returns_empty() {
         let state = five_elem_state();
         let cmd = LRange {
-            key: "mylist".to_string(),
+            key: ListKey("mylist".to_string()),
             start: 3,
             end: 1,
         };
@@ -178,7 +178,7 @@ mod tests {
     fn execute_start_out_of_bounds_returns_empty() {
         let state = five_elem_state();
         let cmd = LRange {
-            key: "mylist".to_string(),
+            key: ListKey("mylist".to_string()),
             start: 10,
             end: 20,
         };
@@ -189,7 +189,7 @@ mod tests {
     fn execute_end_clamped_to_list_end() {
         let state = five_elem_state();
         let cmd = LRange {
-            key: "mylist".to_string(),
+            key: ListKey("mylist".to_string()),
             start: 0,
             end: 100,
         };
@@ -200,7 +200,7 @@ mod tests {
     fn execute_missing_key_returns_empty() {
         let state = ServerState::default();
         let cmd = LRange {
-            key: "nonexistent".to_string(),
+            key: ListKey("nonexistent".to_string()),
             start: 0,
             end: -1,
         };
@@ -211,7 +211,7 @@ mod tests {
     fn execute_negative_index_on_empty_list_returns_empty() {
         let state = state_with_list("emptylist", &[]);
         let cmd = LRange {
-            key: "emptylist".to_string(),
+            key: ListKey("emptylist".to_string()),
             start: 0,
             end: -1,
         };

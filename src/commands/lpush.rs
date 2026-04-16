@@ -1,9 +1,9 @@
 use crate::response::RedisResponse;
-use crate::server::ServerState;
+use crate::server::{ListKey, ServerState};
 use anyhow::{Result, bail};
 
 pub struct LPush {
-    pub key: String,
+    pub key: ListKey,
     pub values: Vec<String>,
 }
 
@@ -13,12 +13,15 @@ impl LPush {
             bail!("LPUSH requires key and at least one value");
         }
         Ok(LPush {
-            key: args[1].clone(),
+            key: ListKey(args[1].clone()),
             values: args[2..].to_vec(),
         })
     }
-    pub fn execute(&self, state: &mut ServerState) -> RedisResponse {
-        let list = state.list_values.entry(self.key.clone()).or_default();
+    pub fn execute(self, state: &mut ServerState) -> RedisResponse {
+        let list = state
+            .list_values
+            .entry(self.key)
+            .or_default();
         for value in &self.values {
             list.push_front(value.clone());
         }
@@ -38,7 +41,7 @@ mod tests {
     fn state_with_list(key: &str, items: &[&str]) -> ServerState {
         let mut state = ServerState::default();
         let list: VecDeque<String> = items.iter().map(|s| s.to_string()).collect();
-        state.list_values.insert(key.to_string(), list);
+        state.list_values.insert(ListKey(key.to_string()), list);
         state
     }
 
@@ -47,14 +50,14 @@ mod tests {
     #[test]
     fn parse_valid_single_value() {
         let cmd = LPush::parse(&args(&["LPUSH", "mykey", "value1"])).unwrap();
-        assert_eq!(cmd.key, "mykey");
+        assert_eq!(cmd.key, ListKey("mykey".to_string()));
         assert_eq!(cmd.values, vec!["value1"]);
     }
 
     #[test]
     fn parse_valid_multiple_values() {
         let cmd = LPush::parse(&args(&["LPUSH", "mykey", "a", "b", "c"])).unwrap();
-        assert_eq!(cmd.key, "mykey");
+        assert_eq!(cmd.key, ListKey("mykey".to_string()));
         assert_eq!(cmd.values, vec!["a", "b", "c"]);
     }
 
@@ -74,11 +77,14 @@ mod tests {
     fn execute_pushes_to_front() {
         let mut state = state_with_list("mylist", &["b"]);
         let cmd = LPush {
-            key: "mylist".to_string(),
+            key: ListKey("mylist".to_string()),
             values: vec!["a".to_string()],
         };
         cmd.execute(&mut state);
-        let got: Vec<String> = state.list_values["mylist"].iter().cloned().collect();
+        let got: Vec<String> = state.list_values[&ListKey("mylist".to_string())]
+            .iter()
+            .cloned()
+            .collect();
         assert_eq!(got, vec!["a", "b"]);
     }
 
@@ -86,7 +92,7 @@ mod tests {
     fn execute_returns_new_length() {
         let mut state = state_with_list("mylist", &["b"]);
         let cmd = LPush {
-            key: "mylist".to_string(),
+            key: ListKey("mylist".to_string()),
             values: vec!["a".to_string()],
         };
         assert_eq!(cmd.execute(&mut state), RedisResponse::Integer(2));
@@ -96,11 +102,15 @@ mod tests {
     fn execute_creates_list_if_missing() {
         let mut state = ServerState::default();
         let cmd = LPush {
-            key: "newlist".to_string(),
+            key: ListKey("newlist".to_string()),
             values: vec!["x".to_string()],
         };
         assert_eq!(cmd.execute(&mut state), RedisResponse::Integer(1));
-        assert!(state.list_values.contains_key("newlist"));
+        assert!(
+            state
+                .list_values
+                .contains_key(&ListKey("newlist".to_string()))
+        );
     }
 
     #[test]
@@ -108,11 +118,14 @@ mod tests {
         // "a" pushed first -> ["a"], then "b" pushed to front -> ["b", "a"]
         let mut state = ServerState::default();
         let cmd = LPush {
-            key: "mylist".to_string(),
+            key: ListKey("mylist".to_string()),
             values: vec!["a".to_string(), "b".to_string()],
         };
         cmd.execute(&mut state);
-        let got: Vec<String> = state.list_values["mylist"].iter().cloned().collect();
+        let got: Vec<String> = state.list_values[&ListKey("mylist".to_string())]
+            .iter()
+            .cloned()
+            .collect();
         assert_eq!(got, vec!["b", "a"]);
     }
 }

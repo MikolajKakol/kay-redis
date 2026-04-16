@@ -1,11 +1,11 @@
 use crate::current_time_ms;
 use crate::response::RedisResponse;
-use crate::server::{ServerState, StreamEntry};
+use crate::server::{ServerState, StreamEntry, StreamKey};
 use anyhow::{Result, bail};
 use itertools::Itertools;
 
 pub struct XAdd {
-    pub key: String,
+    pub key: StreamKey,
     pub time: Option<u64>,
     pub sequence: Option<u64>,
     pub values: Vec<(String, String)>,
@@ -46,7 +46,7 @@ impl XAdd {
             .collect();
 
         Ok(XAdd {
-            key: args[1].clone(),
+            key: StreamKey(args[1].clone()),
             time,
             sequence,
             values,
@@ -60,7 +60,10 @@ impl XAdd {
             );
         }
 
-        let list = state.stream_values.entry(self.key.clone()).or_default();
+        let list = state
+            .stream_values
+            .entry(self.key.clone())
+            .or_default();
         let last_time = list.last().map(|e| e.time());
         let last_seq = list.last().map(|e| e.sequence());
 
@@ -99,12 +102,12 @@ impl XAdd {
         };
         let sequence = self.sequence.unwrap_or(next_seq);
 
-        let entry = StreamEntry::new(
-            time,
-            sequence,
-            self.values,
-        );
+        let entry = StreamEntry::new(time, sequence, self.values);
         let id_string = entry.id_string();
+        if let Some(notify) = state.stream_waiters.get(&self.key) {
+            notify.notify_one();
+        }
+
         list.push(entry);
         RedisResponse::Bulk(id_string)
     }
@@ -125,7 +128,7 @@ impl XAdd {
 //         let mut state = ServerState::default();
 //         state
 //             .stream_values
-//             .entry(key.to_string())
+//             .entry(StreamKey(key.to_string()))
 //             .or_default()
 //             .push(StreamEntry {
 //                 time,
@@ -405,7 +408,7 @@ impl XAdd {
 //         };
 //         cmd.execute(&mut state);
 
-//         let stream = &state.stream_values["k"];
+//         let stream = &state.stream_values[&StreamKey("k".to_string())];
 //         assert_eq!(stream.len(), 1);
 //         assert_eq!(stream[0].time, 3);
 //         assert_eq!(stream[0].sequence, 1);
@@ -422,6 +425,6 @@ impl XAdd {
 //             values: ("f".to_string(), "v".to_string()),
 //         };
 //         cmd.execute(&mut state);
-//         assert_eq!(state.stream_values["k"].len(), 2);
+//         assert_eq!(state.stream_values[&StreamKey("k".to_string())].len(), 2);
 //     }
 // }

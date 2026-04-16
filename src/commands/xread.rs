@@ -1,9 +1,9 @@
 use crate::response::RedisResponse;
-use crate::server::{ServerState, StreamEntryId};
+use crate::server::{ServerState, StreamEntryId, StreamKey};
 use anyhow::{Result, bail};
 
 pub struct XRead {
-    pub keys: Vec<(String, StreamEntryId)>,
+    pub keys: Vec<(StreamKey, StreamEntryId)>,
 }
 
 impl XRead {
@@ -25,7 +25,7 @@ impl XRead {
         let keys = key_strs
             .iter()
             .zip(id_strs)
-            .map(|(key, id_str)| Ok((key.clone(), StreamEntryId::from_str(id_str)?)))
+            .map(|(key, id_str)| Ok((StreamKey(key.clone()), StreamEntryId::from_str(id_str)?)))
             .collect::<Result<Vec<_>>>()?;
 
         Ok(XRead { keys })
@@ -63,7 +63,7 @@ impl XRead {
                     .unwrap_or_default();
 
                 RedisResponse::Array(vec![
-                    RedisResponse::Bulk(key),
+                    RedisResponse::Bulk(key.0),
                     RedisResponse::Array(entries),
                 ])
             })
@@ -77,7 +77,7 @@ impl XRead {
 mod tests {
     use super::*;
     use crate::response::RedisResponse;
-    use crate::server::{ServerState, StreamEntry};
+    use crate::server::{ServerState, StreamEntry, StreamKey};
 
     fn args(s: &[&str]) -> Vec<String> {
         s.iter().map(|s| s.to_string()).collect()
@@ -96,7 +96,10 @@ mod tests {
 
     fn state_with_entries(key: &str, entries: Vec<StreamEntry>) -> ServerState {
         let mut state = ServerState::default();
-        let list = state.stream_values.entry(key.to_string()).or_default();
+        let list = state
+            .stream_values
+            .entry(StreamKey(key.to_string()))
+            .or_default();
         for entry in entries {
             list.push(entry);
         }
@@ -105,7 +108,7 @@ mod tests {
 
     fn xread(key: &str, time: u64, seq: u64) -> XRead {
         XRead {
-            keys: vec![(key.to_string(), StreamEntryId::new(time, seq))],
+            keys: vec![(StreamKey(key.to_string()), StreamEntryId::new(time, seq))],
         }
     }
 
@@ -115,7 +118,7 @@ mod tests {
     fn parse_single_key() {
         let cmd = XRead::parse(&args(&["XREAD", "STREAMS", "mykey", "1526985054069-0"])).unwrap();
         assert_eq!(cmd.keys.len(), 1);
-        assert_eq!(cmd.keys[0].0, "mykey");
+        assert_eq!(cmd.keys[0].0, StreamKey("mykey".to_string()));
         assert_eq!(cmd.keys[0].1, StreamEntryId::new(1526985054069, 0));
     }
 
@@ -123,8 +126,8 @@ mod tests {
     fn parse_multiple_keys() {
         let cmd = XRead::parse(&args(&["XREAD", "STREAMS", "k1", "k2", "0-0", "5-1"])).unwrap();
         assert_eq!(cmd.keys.len(), 2);
-        assert_eq!(cmd.keys[0], ("k1".to_string(), StreamEntryId::new(0, 0)));
-        assert_eq!(cmd.keys[1], ("k2".to_string(), StreamEntryId::new(5, 1)));
+        assert_eq!(cmd.keys[0], (StreamKey("k1".to_string()), StreamEntryId::new(0, 0)));
+        assert_eq!(cmd.keys[1], (StreamKey("k2".to_string()), StreamEntryId::new(5, 1)));
     }
 
     #[test]
@@ -266,19 +269,19 @@ mod tests {
         let mut state = ServerState::default();
         state
             .stream_values
-            .entry("s1".to_string())
+            .entry(StreamKey("s1".to_string()))
             .or_default()
             .push(make_entry(100, 0, &[("f", "first")]));
         state
             .stream_values
-            .entry("s2".to_string())
+            .entry(StreamKey("s2".to_string()))
             .or_default()
             .push(make_entry(200, 0, &[("f", "second")]));
 
         let cmd = XRead {
             keys: vec![
-                ("s1".to_string(), StreamEntryId::new(0, 0)),
-                ("s2".to_string(), StreamEntryId::new(0, 0)),
+                (StreamKey("s1".to_string()), StreamEntryId::new(0, 0)),
+                (StreamKey("s2".to_string()), StreamEntryId::new(0, 0)),
             ],
         };
         let response = cmd.execute(&state);

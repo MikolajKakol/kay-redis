@@ -1,9 +1,9 @@
 use crate::response::RedisResponse;
-use crate::server::{ServerState, StreamEntryId};
+use crate::server::{ServerState, StreamEntryId, StreamKey};
 use anyhow::{Result, bail};
 
 pub struct XRange {
-    pub key: String,
+    pub key: StreamKey,
     pub time_start: Option<StreamEntryId>,
     pub time_end: Option<StreamEntryId>,
 }
@@ -16,7 +16,7 @@ impl XRange {
         }
 
         Ok(XRange {
-            key: args[1].clone(),
+            key: StreamKey(args[1].clone()),
             time_start: if args[2] == "-" {
                 None
             } else {
@@ -74,7 +74,7 @@ impl XRange {
 mod tests {
     use super::*;
     use crate::response::RedisResponse;
-    use crate::server::{ServerState, StreamEntry};
+    use crate::server::{ServerState, StreamEntry, StreamKey};
 
     fn args(s: &[&str]) -> Vec<String> {
         s.iter().map(|s| s.to_string()).collect()
@@ -93,7 +93,10 @@ mod tests {
 
     fn state_with_entries(key: &str, entries: Vec<StreamEntry>) -> ServerState {
         let mut state = ServerState::default();
-        let list = state.stream_values.entry(key.to_string()).or_default();
+        let list = state
+            .stream_values
+            .entry(StreamKey(key.to_string()))
+            .or_default();
         for entry in entries {
             list.push(entry);
         }
@@ -111,7 +114,7 @@ mod tests {
             "1526985054079-0",
         ]))
         .unwrap();
-        assert_eq!(cmd.key, "mykey");
+        assert_eq!(cmd.key, StreamKey("mykey".to_string()));
         assert_eq!(cmd.time_start, Some(StreamEntryId::new(1526985054069, 0)));
         assert_eq!(cmd.time_end, Some(StreamEntryId::new(1526985054079, 0)));
     }
@@ -137,7 +140,7 @@ mod tests {
     fn execute_missing_key_returns_null_array() {
         let state = ServerState::default();
         let cmd = XRange {
-            key: "missing".to_string(),
+            key: StreamKey("missing".to_string()),
             time_start: Some(StreamEntryId::new(0, 0)),
             time_end: Some(StreamEntryId::new(9999, 0)),
         };
@@ -165,7 +168,7 @@ mod tests {
             ],
         );
         let cmd = XRange {
-            key: "some_key".to_string(),
+            key: StreamKey("some_key".to_string()),
             time_start: Some(StreamEntryId::new(1526985054069, 0)),
             time_end: Some(StreamEntryId::new(1526985054079, 0)),
         };
@@ -189,7 +192,7 @@ mod tests {
             ],
         );
         let cmd = XRange {
-            key: "k".to_string(),
+            key: StreamKey("k".to_string()),
             time_start: Some(StreamEntryId::new(200, 0)),
             time_end: Some(StreamEntryId::new(300, 0)),
         };
@@ -211,7 +214,7 @@ mod tests {
             ],
         );
         let cmd = XRange {
-            key: "k".to_string(),
+            key: StreamKey("k".to_string()),
             time_start: Some(StreamEntryId::new(100, 0)),
             time_end: Some(StreamEntryId::new(200, 0)),
         };
@@ -232,7 +235,7 @@ mod tests {
             ],
         );
         let cmd = XRange {
-            key: "k".to_string(),
+            key: StreamKey("k".to_string()),
             time_start: Some(StreamEntryId::new(200, 0)),
             time_end: Some(StreamEntryId::new(400, 0)),
         };
@@ -256,7 +259,7 @@ mod tests {
             )],
         );
         let cmd = XRange {
-            key: "k".to_string(),
+            key: StreamKey("k".to_string()),
             time_start: Some(StreamEntryId::new(1526985054069, 0)),
             time_end: Some(StreamEntryId::new(1526985054069, 0)),
         };

@@ -1,9 +1,9 @@
 use crate::response::RedisResponse;
-use crate::server::ServerState;
+use crate::server::{ListKey, ServerState};
 use anyhow::{Result, bail};
 
 pub struct RPush {
-    pub key: String,
+    pub key: ListKey,
     pub values: Vec<String>,
 }
 
@@ -13,17 +13,20 @@ impl RPush {
             bail!("RPUSH requires key and at least one value");
         }
         Ok(RPush {
-            key: args[1].clone(),
+            key: ListKey(args[1].clone()),
             values: args[2..].to_vec(),
         })
     }
-    pub fn execute(&self, state: &mut ServerState) -> RedisResponse {
-        let list = state.list_values.entry(self.key.clone()).or_default();
+    pub fn execute(self, state: &mut ServerState) -> RedisResponse {
+        let list = state
+            .list_values
+            .entry(self.key.clone())
+            .or_default();
         for value in &self.values {
             list.push_back(value.clone());
         }
         let len = list.len();
-        if let Some(notify) = state.waiters.get(&self.key) {
+        if let Some(notify) = state.list_waiters.get(&self.key) {
             notify.notify_one();
         }
         RedisResponse::Integer(len)
@@ -34,7 +37,7 @@ impl RPush {
 mod tests {
     use super::RPush;
     use crate::response::RedisResponse;
-    use crate::server::ServerState;
+    use crate::server::{ListKey, ServerState};
     use std::collections::VecDeque;
     use std::rc::Rc;
     use std::time::Duration;
@@ -47,7 +50,7 @@ mod tests {
     fn state_with_list(key: &str, items: &[&str]) -> ServerState {
         let mut state = ServerState::default();
         let list: VecDeque<String> = items.iter().map(|s| s.to_string()).collect();
-        state.list_values.insert(key.to_string(), list);
+        state.list_values.insert(ListKey(key.to_string()), list);
         state
     }
 
@@ -57,7 +60,7 @@ mod tests {
     fn parse_valid_single_value() {
         let a = args(&["RPUSH", "mylist", "a"]);
         let cmd = RPush::parse(&a).unwrap();
-        assert_eq!(cmd.key, "mylist");
+        assert_eq!(cmd.key, ListKey("mylist".to_string()));
         assert_eq!(cmd.values, vec!["a"]);
     }
 
@@ -65,7 +68,7 @@ mod tests {
     fn parse_valid_multiple_values() {
         let a = args(&["RPUSH", "mylist", "a", "b", "c"]);
         let cmd = RPush::parse(&a).unwrap();
-        assert_eq!(cmd.key, "mylist");
+        assert_eq!(cmd.key, ListKey("mylist".to_string()));
         assert_eq!(cmd.values, vec!["a", "b", "c"]);
     }
 
@@ -87,11 +90,14 @@ mod tests {
     fn execute_pushes_to_back() {
         let mut state = state_with_list("k", &["a"]);
         let cmd = RPush {
-            key: "k".to_string(),
+            key: ListKey("k".to_string()),
             values: vec!["b".to_string()],
         };
         cmd.execute(&mut state);
-        let list: Vec<&str> = state.list_values["k"].iter().map(|s| s.as_str()).collect();
+        let list: Vec<&str> = state.list_values[&ListKey("k".to_string())]
+            .iter()
+            .map(|s| s.as_str())
+            .collect();
         assert_eq!(list, vec!["a", "b"]);
     }
 
@@ -99,7 +105,7 @@ mod tests {
     fn execute_returns_new_length() {
         let mut state = state_with_list("k", &["a"]);
         let cmd = RPush {
-            key: "k".to_string(),
+            key: ListKey("k".to_string()),
             values: vec!["b".to_string()],
         };
         let response = cmd.execute(&mut state);
@@ -110,23 +116,26 @@ mod tests {
     fn execute_creates_list_if_missing() {
         let mut state = ServerState::default();
         let cmd = RPush {
-            key: "k".to_string(),
+            key: ListKey("k".to_string()),
             values: vec!["a".to_string()],
         };
         let response = cmd.execute(&mut state);
         assert_eq!(response, RedisResponse::Integer(1));
-        assert!(state.list_values.contains_key("k"));
+        assert!(state.list_values.contains_key(&ListKey("k".to_string())));
     }
 
     #[test]
     fn execute_pushes_multiple_values_in_order() {
         let mut state = state_with_list("k", &["a"]);
         let cmd = RPush {
-            key: "k".to_string(),
+            key: ListKey("k".to_string()),
             values: vec!["b".to_string(), "c".to_string()],
         };
         cmd.execute(&mut state);
-        let list: Vec<&str> = state.list_values["k"].iter().map(|s| s.as_str()).collect();
+        let list: Vec<&str> = state.list_values[&ListKey("k".to_string())]
+            .iter()
+            .map(|s| s.as_str())
+            .collect();
         assert_eq!(list, vec!["a", "b", "c"]);
     }
 
@@ -136,9 +145,11 @@ mod tests {
     async fn execute_notifies_waiter_when_present() {
         let mut state = ServerState::default();
         let notify = Rc::new(Notify::new());
-        state.waiters.insert("k".to_string(), Rc::clone(&notify));
+        state
+            .list_waiters
+            .insert(ListKey("k".to_string()), Rc::clone(&notify));
         let cmd = RPush {
-            key: "k".to_string(),
+            key: ListKey("k".to_string()),
             values: vec!["v".to_string()],
         };
         cmd.execute(&mut state);
@@ -150,7 +161,7 @@ mod tests {
     async fn execute_does_not_panic_when_no_waiter() {
         let mut state = ServerState::default();
         let cmd = RPush {
-            key: "k".to_string(),
+            key: ListKey("k".to_string()),
             values: vec!["v".to_string()],
         };
         let response = cmd.execute(&mut state);

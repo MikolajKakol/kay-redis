@@ -1,9 +1,9 @@
 use crate::response::RedisResponse;
-use crate::server::ServerState;
+use crate::server::{ListKey, ServerState};
 use anyhow::{Result, bail};
 
 pub struct LLen {
-    pub key: String,
+    pub key: ListKey,
 }
 
 impl LLen {
@@ -12,10 +12,10 @@ impl LLen {
             bail!("LLEN requires a key");
         }
         Ok(LLen {
-            key: args[1].clone(),
+            key: ListKey(args[1].clone()),
         })
     }
-    pub fn execute(&self, state: &ServerState) -> RedisResponse {
+    pub fn execute(self, state: &ServerState) -> RedisResponse {
         let len = state
             .list_values
             .get(&self.key)
@@ -29,7 +29,7 @@ impl LLen {
 mod tests {
     use super::LLen;
     use crate::response::RedisResponse;
-    use crate::server::ServerState;
+    use crate::server::{ListKey, ServerState};
     use std::collections::VecDeque;
 
     fn args(s: &[&str]) -> Vec<String> {
@@ -39,14 +39,14 @@ mod tests {
     fn state_with_list(key: &str, items: &[&str]) -> ServerState {
         let mut state = ServerState::default();
         let deque: VecDeque<String> = items.iter().map(|s| s.to_string()).collect();
-        state.list_values.insert(key.to_string(), deque);
+        state.list_values.insert(ListKey(key.to_string()), deque);
         state
     }
 
     #[test]
     fn parse_valid() {
         let cmd = LLen::parse(&args(&["LLEN", "mylist"])).unwrap();
-        assert_eq!(cmd.key, "mylist");
+        assert_eq!(cmd.key, ListKey("mylist".to_string()));
     }
 
     #[test]
@@ -63,7 +63,7 @@ mod tests {
     fn execute_returns_length_of_existing_list() {
         let state = state_with_list("mylist", &["a", "b", "c"]);
         let cmd = LLen {
-            key: "mylist".to_string(),
+            key: ListKey("mylist".to_string()),
         };
         assert_eq!(cmd.execute(&state), RedisResponse::Integer(3));
     }
@@ -72,7 +72,7 @@ mod tests {
     fn execute_returns_zero_for_missing_key() {
         let state = ServerState::default();
         let cmd = LLen {
-            key: "missing".to_string(),
+            key: ListKey("missing".to_string()),
         };
         assert_eq!(cmd.execute(&state), RedisResponse::Integer(0));
     }
@@ -81,7 +81,7 @@ mod tests {
     fn execute_returns_zero_for_empty_list() {
         let state = state_with_list("emptylist", &[]);
         let cmd = LLen {
-            key: "emptylist".to_string(),
+            key: ListKey("emptylist".to_string()),
         };
         assert_eq!(cmd.execute(&state), RedisResponse::Integer(0));
     }
