@@ -7,10 +7,16 @@ use tokio::sync::Notify;
 #[derive(Default)]
 pub struct ServerState {
     pub values: HashMap<String, EntryValue>,
-    pub list_values: HashMap<String, VecDeque<String>>,
-    pub stream_values: HashMap<String, Vec<StreamEntry>>,
-    pub waiters: HashMap<String, Rc<Notify>>,
+    pub list_values: HashMap<ListKey, VecDeque<String>>,
+    pub list_waiters: HashMap<ListKey, Rc<Notify>>,
+    pub stream_values: HashMap<StreamKey, Vec<StreamEntry>>,
+    pub stream_waiters: HashMap<StreamKey, Rc<Notify>>,
 }
+
+#[derive(Debug, Clone, PartialEq, Hash, Eq)]
+pub struct ListKey(pub String);
+#[derive(Debug, Clone, PartialEq, Hash, Eq)]
+pub struct StreamKey(pub String);
 
 pub struct EntryValue {
     pub value: String,
@@ -37,14 +43,11 @@ impl StreamEntry {
     pub fn sequence(&self) -> u64 {
         self.id.sequence
     }
-    pub fn values(self) -> Vec<(String, String)> {
-        self.value
-    }
 
     pub fn values_ref(&self) -> &Vec<(String, String)> {
         &self.value
     }
-    
+
     pub fn id(&self) -> &StreamEntryId {
         &self.id
     }
@@ -70,14 +73,6 @@ impl StreamEntryId {
             .split_once("-")
             .ok_or_else(|| anyhow::anyhow!("invalid stream entry id"))?;
         Ok(Self::new(t.parse::<u64>()?, s.parse::<u64>()?))
-    }
-
-    pub fn time(&self) -> u64 {
-        self.time
-    }
-
-    pub fn sequence(&self) -> u64 {
-        self.sequence
     }
 }
 

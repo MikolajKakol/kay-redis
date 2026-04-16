@@ -31,7 +31,7 @@ impl Set {
             expiry,
         })
     }
-    pub fn execute(&self, state: &mut ServerState) -> RedisResponse {
+    pub fn execute(self, state: &mut ServerState) -> RedisResponse {
         state.values.insert(
             self.key.clone(),
             EntryValue {

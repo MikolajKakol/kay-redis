@@ -16,7 +16,7 @@ impl Get {
             key: args[1].clone(),
         })
     }
-    pub fn execute(&self, state: &ServerState) -> RedisResponse {
+    pub fn execute(self, state: &ServerState) -> RedisResponse {
         match state.values.get(&self.key) {
             Some(entry) => {
                 if let Some(expiry) = entry.expiry {

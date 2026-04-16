@@ -1,9 +1,9 @@
 use crate::response::RedisResponse;
-use crate::server::ServerState;
+use crate::server::{ListKey, ServerState};
 use anyhow::{Result, bail};
 
 pub struct LPop {
-    pub key: String,
+    pub key: ListKey,
     pub count: Option<usize>,
 }
 
@@ -14,12 +14,12 @@ impl LPop {
         }
         let count = args.get(2).map(|s| s.parse::<usize>()).transpose()?;
         Ok(LPop {
-            key: args[1].clone(),
+            key: ListKey(args[1].clone()),
             count,
         })
     }
-    pub fn execute(&self, state: &mut ServerState) -> RedisResponse {
-        let list = state.list_values.entry(self.key.clone()).or_default();
+    pub fn execute(self, state: &mut ServerState) -> RedisResponse {
+        let list = state.list_values.entry(self.key).or_default();
         if let Some(count) = self.count {
             let items: Vec<RedisResponse> = (0..count)
                 .filter_map(|_| list.pop_front())
@@ -45,7 +45,10 @@ mod tests {
 
     fn state_with_list(key: &str, items: &[&str]) -> ServerState {
         let mut state = ServerState::default();
-        let list = state.list_values.entry(key.to_string()).or_default();
+        let list = state
+            .list_values
+            .entry(ListKey(key.to_string()))
+            .or_default();
         for item in items {
             list.push_back(item.to_string());
         }
@@ -57,14 +60,14 @@ mod tests {
     #[test]
     fn parse_valid_no_count() {
         let cmd = LPop::parse(&args(&["LPOP", "mykey"])).unwrap();
-        assert_eq!(cmd.key, "mykey");
+        assert_eq!(cmd.key, ListKey("mykey".to_string()));
         assert_eq!(cmd.count, None);
     }
 
     #[test]
     fn parse_valid_with_count() {
         let cmd = LPop::parse(&args(&["LPOP", "mykey", "3"])).unwrap();
-        assert_eq!(cmd.key, "mykey");
+        assert_eq!(cmd.key, ListKey("mykey".to_string()));
         assert_eq!(cmd.count, Some(3));
     }
 
@@ -95,7 +98,7 @@ mod tests {
     fn execute_no_count_pops_first_item() {
         let mut state = state_with_list("k", &["a", "b", "c"]);
         let cmd = LPop {
-            key: "k".to_string(),
+            key: ListKey("k".to_string()),
             count: None,
         };
         assert_eq!(
@@ -103,14 +106,14 @@ mod tests {
             RedisResponse::Bulk("a".to_string())
         );
         // remaining list should be ["b", "c"]
-        assert_eq!(state.list_values["k"].len(), 2);
+        assert_eq!(state.list_values[&ListKey("k".to_string())].len(), 2);
     }
 
     #[test]
     fn execute_no_count_empty_list_returns_null() {
         let mut state = state_with_list("k", &[]);
         let cmd = LPop {
-            key: "k".to_string(),
+            key: ListKey("k".to_string()),
             count: None,
         };
         assert_eq!(cmd.execute(&mut state), RedisResponse::Null);
@@ -120,7 +123,7 @@ mod tests {
     fn execute_no_count_missing_key_returns_null() {
         let mut state = ServerState::default();
         let cmd = LPop {
-            key: "missing".to_string(),
+            key: ListKey("missing".to_string()),
             count: None,
         };
         assert_eq!(cmd.execute(&mut state), RedisResponse::Null);
@@ -132,7 +135,7 @@ mod tests {
     fn execute_with_count_pops_n_items() {
         let mut state = state_with_list("k", &["a", "b", "c", "d"]);
         let cmd = LPop {
-            key: "k".to_string(),
+            key: ListKey("k".to_string()),
             count: Some(2),
         };
         assert_eq!(
@@ -142,14 +145,14 @@ mod tests {
                 RedisResponse::Bulk("b".to_string()),
             ])
         );
-        assert_eq!(state.list_values["k"].len(), 2);
+        assert_eq!(state.list_values[&ListKey("k".to_string())].len(), 2);
     }
 
     #[test]
     fn execute_with_count_larger_than_list_pops_all() {
         let mut state = state_with_list("k", &["a", "b"]);
         let cmd = LPop {
-            key: "k".to_string(),
+            key: ListKey("k".to_string()),
             count: Some(10),
         };
         assert_eq!(
@@ -165,7 +168,7 @@ mod tests {
     fn execute_with_count_zero_returns_empty_array() {
         let mut state = state_with_list("k", &["a", "b"]);
         let cmd = LPop {
-            key: "k".to_string(),
+            key: ListKey("k".to_string()),
             count: Some(0),
         };
         assert_eq!(cmd.execute(&mut state), RedisResponse::Array(vec![]));
@@ -175,7 +178,7 @@ mod tests {
     fn execute_with_count_empty_list_returns_empty_array() {
         let mut state = state_with_list("k", &[]);
         let cmd = LPop {
-            key: "k".to_string(),
+            key: ListKey("k".to_string()),
             count: Some(3),
         };
         assert_eq!(cmd.execute(&mut state), RedisResponse::Array(vec![]));
@@ -185,7 +188,7 @@ mod tests {
     fn execute_pops_in_fifo_order() {
         let mut state = state_with_list("k", &["first", "second", "third"]);
         let cmd = LPop {
-            key: "k".to_string(),
+            key: ListKey("k".to_string()),
             count: Some(3),
         };
         assert_eq!(
