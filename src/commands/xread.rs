@@ -59,25 +59,38 @@ impl XRead {
 
     pub async fn execute(self, server: &Rc<RefCell<ServerState>>) -> Result<RedisResponse> {
         let block = self.block;
-        let mut keys = self.keys;
+        let keys: Vec<(StreamKey, StreamEntryId)> = self
+            .keys
+            .into_iter()
+            .map(|(key, maybe_id)| {
+                let id = maybe_id.unwrap_or_else(|| {
+                    server
+                        .borrow()
+                        .stream_values
+                        .get(&key)
+                        .and_then(|list| list.last())
+                        .map(|e| e.id().clone())
+                        .unwrap_or(StreamEntryId::new(0, 0))
+                });
+                (key, id)
+            })
+            .collect();
+
         loop {
             let results: Vec<RedisResponse> = keys
                 .iter()
                 .map(|(key, id)| {
-                    let entries = match id {
-                        Some(id) => server
-                            .borrow()
-                            .stream_values
-                            .get(key)
-                            .map(|list| {
-                                list.iter()
-                                    .skip_while(|e| e.id() <= id)
-                                    .map(StreamEntry::to_redis_response)
-                                    .collect::<Vec<_>>()
-                            })
-                            .unwrap_or_default(),
-                        None => Vec::new(),
-                    };
+                    let entries = server
+                        .borrow()
+                        .stream_values
+                        .get(key)
+                        .map(|list| {
+                            list.iter()
+                                .skip_while(|e| e.id() <= id)
+                                .map(StreamEntry::to_redis_response)
+                                .collect::<Vec<_>>()
+                        })
+                        .unwrap_or_default();
 
                     RedisResponse::Array(vec![
                         RedisResponse::Bulk(key.0.clone()),
@@ -118,11 +131,6 @@ impl XRead {
 
                     if block.wait(select_all(waiters)).await.is_none() {
                         return Ok(RedisResponse::NullArray);
-                    }
-                    for (_, id) in keys.iter_mut() {
-                        if id.is_none() {
-                            *id = Some(StreamEntryId::new(0, 0));
-                        }
                     }
                 }
                 None => return Ok(RedisResponse::Array(results)),
