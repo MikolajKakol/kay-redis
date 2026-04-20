@@ -58,9 +58,10 @@ impl XRead {
     }
 
     pub async fn execute(self, server: &Rc<RefCell<ServerState>>) -> Result<RedisResponse> {
+        let block = self.block;
+        let mut keys = self.keys;
         loop {
-            let results: Vec<RedisResponse> = self
-                .keys
+            let results: Vec<RedisResponse> = keys
                 .iter()
                 .map(|(key, id)| {
                     let entries = match id {
@@ -97,10 +98,9 @@ impl XRead {
             if has_entries {
                 return Ok(RedisResponse::Array(results));
             }
-            match self.block {
+            match block {
                 Some(ref block) => {
-                    let notify_handles: Vec<Rc<Notify>> = self
-                        .keys
+                    let notify_handles: Vec<Rc<Notify>> = keys
                         .iter()
                         .map(|(key, _)| {
                             server
@@ -118,6 +118,11 @@ impl XRead {
 
                     if block.wait(select_all(waiters)).await.is_none() {
                         return Ok(RedisResponse::NullArray);
+                    }
+                    for (_, id) in keys.iter_mut() {
+                        if id.is_none() {
+                            *id = Some(StreamEntryId::new(0, 0));
+                        }
                     }
                 }
                 None => return Ok(RedisResponse::Array(results)),
