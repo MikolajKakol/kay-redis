@@ -8,7 +8,7 @@ use tokio::sync::Notify;
 use futures::future::select_all;
 
 pub struct XRead {
-    pub keys: Vec<(StreamKey, StreamEntryId)>,
+    pub keys: Vec<(StreamKey, Option<StreamEntryId>)>,
     pub block: Option<Block>,
 }
 
@@ -31,7 +31,14 @@ impl XRead {
         let keys = key_strs
             .iter()
             .zip(id_strs)
-            .map(|(key, id_str)| Ok((StreamKey(key.clone()), StreamEntryId::from_str(id_str)?)))
+            .map(|(key, id_str)| {
+                let id = if id_str == "$" {
+                    None
+                } else {
+                    Some(StreamEntryId::from_str(id_str)?)
+                };
+                Ok((StreamKey(key.clone()), id))
+            })
             .collect::<Result<Vec<_>>>()?;
 
         let block = args
@@ -56,17 +63,20 @@ impl XRead {
                 .keys
                 .iter()
                 .map(|(key, id)| {
-                    let entries = server
-                        .borrow()
-                        .stream_values
-                        .get(key)
-                        .map(|list| {
-                            list.iter()
-                                .skip_while(|e| e.id() <= id)
-                                .map(StreamEntry::to_redis_response)
-                                .collect::<Vec<_>>()
-                        })
-                        .unwrap_or_default();
+                    let entries = match id {
+                        Some(id) => server
+                            .borrow()
+                            .stream_values
+                            .get(key)
+                            .map(|list| {
+                                list.iter()
+                                    .skip_while(|e| e.id() <= id)
+                                    .map(StreamEntry::to_redis_response)
+                                    .collect::<Vec<_>>()
+                            })
+                            .unwrap_or_default(),
+                        None => Vec::new(),
+                    };
 
                     RedisResponse::Array(vec![
                         RedisResponse::Bulk(key.0.clone()),
@@ -153,7 +163,7 @@ mod tests {
 
     fn xread(key: &str, time: u64, seq: u64) -> XRead {
         XRead {
-            keys: vec![(StreamKey(key.to_string()), StreamEntryId::new(time, seq))],
+            keys: vec![(StreamKey(key.to_string()), Some(StreamEntryId::new(time, seq)))],
             block: None,
         }
     }
@@ -165,7 +175,7 @@ mod tests {
         let cmd = XRead::parse(&args(&["XREAD", "STREAMS", "mykey", "1526985054069-0"])).unwrap();
         assert_eq!(cmd.keys.len(), 1);
         assert_eq!(cmd.keys[0].0, StreamKey("mykey".to_string()));
-        assert_eq!(cmd.keys[0].1, StreamEntryId::new(1526985054069, 0));
+        assert_eq!(cmd.keys[0].1, Some(StreamEntryId::new(1526985054069, 0)));
     }
 
     #[test]
@@ -174,12 +184,18 @@ mod tests {
         assert_eq!(cmd.keys.len(), 2);
         assert_eq!(
             cmd.keys[0],
-            (StreamKey("k1".to_string()), StreamEntryId::new(0, 0))
+            (StreamKey("k1".to_string()), Some(StreamEntryId::new(0, 0)))
         );
         assert_eq!(
             cmd.keys[1],
-            (StreamKey("k2".to_string()), StreamEntryId::new(5, 1))
+            (StreamKey("k2".to_string()), Some(StreamEntryId::new(5, 1)))
         );
+    }
+
+    #[test]
+    fn parse_dollar_id_produces_none() {
+        let cmd = XRead::parse(&args(&["XREAD", "STREAMS", "mykey", "$"])).unwrap();
+        assert_eq!(cmd.keys[0].1, None);
     }
 
     #[test]
@@ -201,6 +217,28 @@ mod tests {
     #[test]
     fn parse_invalid_id_format_errors() {
         assert!(XRead::parse(&args(&["XREAD", "STREAMS", "mykey", "abc"])).is_err());
+    }
+
+    // --- execute: $ ---
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn execute_dollar_skips_existing_entries() {
+        let server = state_with_entries("k", vec![make_entry(100, 0, &[("f", "old")])]);
+        let cmd = XRead {
+            keys: vec![(StreamKey("k".to_string()), None)],
+            block: None,
+        };
+        let response = cmd.execute(&server).await.unwrap();
+        let RedisResponse::Array(outer) = response else {
+            panic!("expected Array");
+        };
+        let RedisResponse::Array(key_result) = &outer[0] else {
+            panic!("expected inner Array");
+        };
+        let RedisResponse::Array(entries) = &key_result[1] else {
+            panic!("expected entries Array");
+        };
+        assert!(entries.is_empty(), "$ must skip all entries present at call time");
     }
 
     // --- execute ---
@@ -335,8 +373,8 @@ mod tests {
 
         let cmd = XRead {
             keys: vec![
-                (StreamKey("s1".to_string()), StreamEntryId::new(0, 0)),
-                (StreamKey("s2".to_string()), StreamEntryId::new(0, 0)),
+                (StreamKey("s1".to_string()), Some(StreamEntryId::new(0, 0))),
+                (StreamKey("s2".to_string()), Some(StreamEntryId::new(0, 0))),
             ],
             block: None,
         };
