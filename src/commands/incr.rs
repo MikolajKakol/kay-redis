@@ -1,6 +1,5 @@
-use std::fmt;
-
 use crate::response::RedisResponse;
+use crate::server::EntryValue;
 use crate::server::ServerState;
 use anyhow::{Result, bail};
 
@@ -19,10 +18,13 @@ impl Incr {
     }
 
     pub fn execute(self, state: &mut ServerState) -> RedisResponse {
-        let entry = match state.values.get_mut(&self.key) {
-            Some(e) => e,
-            None => return RedisResponse::Null,
-        };
+        let entry = state
+            .values
+            .entry(self.key.clone())
+            .or_insert_with(|| EntryValue {
+                value: "0".to_string(),
+                expiry: None,
+            });
         let n: usize = match entry.value.parse() {
             Ok(n) => n,
             Err(e) => {
