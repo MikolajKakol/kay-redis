@@ -1,6 +1,7 @@
 mod blpop;
 mod echo;
 mod get;
+mod incr;
 mod llen;
 mod lpop;
 mod lpush;
@@ -16,6 +17,7 @@ mod xread;
 use blpop::BLPop;
 use echo::Echo;
 use get::Get;
+use incr::Incr;
 use llen::LLen;
 use lpop::LPop;
 use lpush::LPush;
@@ -50,6 +52,7 @@ pub enum RedisCommand {
     XAdd(XAdd),
     XRange(XRange),
     XRead(XRead),
+    Incr(Incr),
 }
 
 impl RedisCommand {
@@ -73,6 +76,7 @@ impl RedisCommand {
             "XADD" => Ok(RedisCommand::XAdd(XAdd::parse(&args)?)),
             "XRANGE" => Ok(RedisCommand::XRange(XRange::parse(&args)?)),
             "XREAD" => Ok(RedisCommand::XRead(XRead::parse(&args)?)),
+            "INCR" => Ok(RedisCommand::Incr(Incr::parse(&args)?)),
             cmd => bail!("Unknown command: {cmd}"),
         }
     }
@@ -83,6 +87,7 @@ impl RedisCommand {
             RedisCommand::Echo(cmd) => Ok(cmd.execute()),
             RedisCommand::Type(cmd) => Ok(cmd.execute(&*server.borrow())),
             RedisCommand::Set(cmd) => Ok(cmd.execute(&mut *server.borrow_mut())),
+            RedisCommand::Incr(cmd) => Ok(cmd.execute(&mut *server.borrow_mut())),
             RedisCommand::Get(cmd) => Ok(cmd.execute(&*server.borrow())),
             RedisCommand::LRange(cmd) => Ok(cmd.execute(&*server.borrow())),
             RedisCommand::LLen(cmd) => Ok(cmd.execute(&*server.borrow())),
