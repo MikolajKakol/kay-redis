@@ -27,11 +27,8 @@ impl Incr {
             });
         let n: usize = match entry.value.parse() {
             Ok(n) => n,
-            Err(e) => {
-                return RedisResponse::Error(format!(
-                    "value is not an integer or out of range {}",
-                    e
-                ));
+            Err(_) => {
+                return RedisResponse::Error("value is not an integer or out of range".to_string());
             }
         };
         let new_n = n + 1;
