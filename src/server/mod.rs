@@ -1,0 +1,22 @@
+mod block;
+mod entry;
+mod list;
+mod stream;
+
+pub use block::Block;
+pub use entry::EntryValue;
+pub use list::ListKey;
+pub use stream::{StreamEntry, StreamEntryId, StreamKey};
+
+use std::collections::{HashMap, VecDeque};
+use std::rc::Rc;
+use tokio::sync::Notify;
+
+#[derive(Default)]
+pub struct ServerState {
+    pub values: HashMap<String, EntryValue>,
+    pub list_values: HashMap<ListKey, VecDeque<String>>,
+    pub list_waiters: HashMap<ListKey, Rc<Notify>>,
+    pub stream_values: HashMap<StreamKey, Vec<StreamEntry>>,
+    pub stream_waiters: HashMap<StreamKey, Rc<Notify>>,
+}

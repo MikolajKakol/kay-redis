@@ -1,31 +1,8 @@
 use anyhow::Result;
 use std::cmp::Ordering;
-use std::collections::{HashMap, VecDeque};
 use std::ops::Deref;
-use std::rc::Rc;
-use tokio::sync::Notify;
 
 use crate::response::RedisResponse;
-
-#[derive(Default)]
-pub struct ServerState {
-    pub values: HashMap<String, EntryValue>,
-    pub list_values: HashMap<ListKey, VecDeque<String>>,
-    pub list_waiters: HashMap<ListKey, Rc<Notify>>,
-    pub stream_values: HashMap<StreamKey, Vec<StreamEntry>>,
-    pub stream_waiters: HashMap<StreamKey, Rc<Notify>>,
-}
-
-#[derive(Debug, Clone, PartialEq, Hash, Eq)]
-pub struct ListKey(pub String);
-
-impl Deref for ListKey {
-    type Target = str;
-
-    fn deref(&self) -> &Self::Target {
-        &self.0
-    }
-}
 
 #[derive(Debug, Clone, PartialEq, Hash, Eq)]
 pub struct StreamKey(pub String);
@@ -36,11 +13,6 @@ impl Deref for StreamKey {
     fn deref(&self) -> &Self::Target {
         &self.0
     }
-}
-
-pub struct EntryValue {
-    pub value: String,
-    pub expiry: Option<u64>,
 }
 
 pub struct StreamEntry {
@@ -97,8 +69,8 @@ impl StreamEntry {
 
 #[derive(Debug, Clone, Eq)]
 pub struct StreamEntryId {
-    time: u64,
-    sequence: u64,
+    pub(super) time: u64,
+    pub(super) sequence: u64,
 }
 
 impl StreamEntryId {

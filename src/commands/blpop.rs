@@ -1,15 +1,14 @@
 use crate::response::RedisResponse;
-use crate::server::{ListKey, ServerState};
+use crate::server::{Block, ListKey, ServerState};
 use anyhow::{Result, bail};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 use tokio::sync::Notify;
-use tokio::time::timeout;
 
 pub struct BLPop {
     pub key: ListKey,
-    pub timeout: f64,
+    pub block: Block,
 }
 
 impl BLPop {
@@ -17,9 +16,15 @@ impl BLPop {
         if args.len() < 3 {
             bail!("BLPOP requires key and timeout");
         }
+        let timeout_secs: f64 = args[2].parse()?;
+        let block = if timeout_secs > 0.0 {
+            Block::Finite(Duration::from_millis((timeout_secs * 1000.0) as u64))
+        } else {
+            Block::Infinite
+        };
         Ok(BLPop {
             key: ListKey(args[1].clone()),
-            timeout: args[2].parse()?,
+            block,
         })
     }
 
@@ -51,13 +56,8 @@ impl BLPop {
                 }
             };
 
-            if self.timeout > 0.0 {
-                let duration = Duration::from_millis((self.timeout * 1000.0) as u64);
-                if timeout(duration, notify.notified()).await.is_err() {
-                    return Ok(RedisResponse::NullArray);
-                }
-            } else {
-                notify.notified().await;
+            if self.block.wait(notify.notified()).await.is_none() {
+                return Ok(RedisResponse::NullArray);
             }
         }
     }
@@ -67,7 +67,7 @@ impl BLPop {
 mod tests {
     use super::*;
     use crate::response::RedisResponse;
-    use crate::server::{ListKey, ServerState};
+    use crate::server::{Block, ListKey, ServerState};
     use tokio::task::{LocalSet, spawn_local};
 
     fn args(s: &[&str]) -> Vec<String> {
@@ -98,13 +98,13 @@ mod tests {
     fn parse_valid() {
         let cmd = BLPop::parse(&args(&["BLPOP", "mykey", "0"])).unwrap();
         assert_eq!(cmd.key, ListKey("mykey".to_string()));
-        assert_eq!(cmd.timeout, 0.0);
+        assert!(matches!(cmd.block, Block::Infinite));
     }
 
     #[test]
     fn parse_with_nonzero_timeout() {
         let cmd = BLPop::parse(&args(&["BLPOP", "mykey", "5.5"])).unwrap();
-        assert_eq!(cmd.timeout, 5.5);
+        assert!(matches!(cmd.block, Block::Finite(d) if d == Duration::from_millis(5500)));
     }
 
     #[test]
@@ -129,7 +129,7 @@ mod tests {
         let server = server_with_list("k", &["a", "b"]);
         let cmd = BLPop {
             key: ListKey("k".to_string()),
-            timeout: 0.0,
+            block: Block::Infinite,
         };
         let result = cmd.execute(&server).await.unwrap();
         assert_eq!(
@@ -151,7 +151,7 @@ mod tests {
         let server = server_with_list("k", &["a"]);
         let cmd = BLPop {
             key: ListKey("k".to_string()),
-            timeout: 0.0,
+            block: Block::Infinite,
         };
         cmd.execute(&server).await.unwrap();
         assert!(
@@ -193,7 +193,7 @@ mod tests {
 
                 let cmd = BLPop {
                     key: ListKey("k".to_string()),
-                    timeout: 0.0,
+                    block: Block::Infinite,
                 };
                 let result = cmd.execute(&server).await.unwrap();
                 assert_eq!(
@@ -254,7 +254,7 @@ mod tests {
 
                 let cmd = BLPop {
                     key: ListKey("k".to_string()),
-                    timeout: 0.0,
+                    block: Block::Infinite,
                 };
                 let result = cmd.execute(&server).await.unwrap();
                 assert_ne!(
@@ -281,7 +281,7 @@ mod tests {
         let server = empty_server();
         let cmd = BLPop {
             key: ListKey("k".to_string()),
-            timeout: 0.05, // 50 ms — short but not flaky
+            block: Block::Finite(Duration::from_millis(50)),
         };
         let result = cmd.execute(&server).await.unwrap();
         assert_eq!(result, RedisResponse::NullArray);
@@ -314,7 +314,7 @@ mod tests {
 
                 let cmd = BLPop {
                     key: ListKey("k".to_string()),
-                    timeout: 5.0, // 5 s — item arrives after one yield, well within budget
+                    block: Block::Finite(Duration::from_secs(5)),
                 };
                 let result = cmd.execute(&server).await.unwrap();
                 assert_eq!(

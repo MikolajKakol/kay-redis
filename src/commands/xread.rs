@@ -1,16 +1,15 @@
 use crate::response::RedisResponse;
-use crate::server::{ServerState, StreamEntry, StreamEntryId, StreamKey};
+use crate::server::{Block, ServerState, StreamEntry, StreamEntryId, StreamKey};
 use anyhow::{Result, bail};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 use tokio::sync::Notify;
-use tokio::time::timeout;
 use futures::future::select_all;
 
 pub struct XRead {
     pub keys: Vec<(StreamKey, StreamEntryId)>,
-    pub block: Option<f64>, // None = non-blocking; Some(0.0) = infinite; Some(ms) = timeout ms
+    pub block: Option<Block>,
 }
 
 impl XRead {
@@ -38,7 +37,14 @@ impl XRead {
         let block = args
             .iter()
             .position(|a| a.eq_ignore_ascii_case("BLOCK"))
-            .map(|i| args[i + 1].parse::<f64>())
+            .map(|i| -> Result<Block> {
+                let ms = args[i + 1].parse::<f64>()?;
+                if ms > 0.0 {
+                    Ok(Block::Finite(Duration::from_millis(ms as u64)))
+                } else {
+                    Ok(Block::Infinite)
+                }
+            })
             .transpose()?;
 
         Ok(XRead { keys, block })
@@ -82,7 +88,7 @@ impl XRead {
                 return Ok(RedisResponse::Array(results));
             }
             match self.block {
-                Some(block_ms) => {
+                Some(ref block) => {
                     let notify_handles: Vec<Rc<Notify>> = self
                         .keys
                         .iter()
@@ -100,13 +106,8 @@ impl XRead {
                         waiters.push(Box::pin(notify.notified()));
                     }
 
-                    if block_ms > 0.0 {
-                        let duration = Duration::from_millis(block_ms as u64);
-                        if timeout(duration, select_all(waiters)).await.is_err() {
-                            return Ok(RedisResponse::NullArray);
-                        }
-                    } else {
-                        select_all(waiters).await;
+                    if block.wait(select_all(waiters)).await.is_none() {
+                        return Ok(RedisResponse::NullArray);
                     }
                 }
                 None => return Ok(RedisResponse::Array(results)),
