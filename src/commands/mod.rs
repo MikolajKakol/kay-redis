@@ -92,7 +92,7 @@ impl RedisCommand {
             RedisCommand::BLPop(cmd) => cmd.execute(server).await,
             RedisCommand::XAdd(cmd) => Ok(cmd.execute(&mut *server.borrow_mut())),
             RedisCommand::XRange(cmd) => Ok(cmd.execute(&*server.borrow())),
-            RedisCommand::XRead(cmd) => Ok(cmd.execute(&*server.borrow())),
+            RedisCommand::XRead(cmd) => cmd.execute(server).await,
         }
     }
 }

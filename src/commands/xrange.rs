@@ -53,7 +53,7 @@ impl XRange {
                 }
             })
             .map(StreamEntry::to_redis_response)
-            .collect::<Vec<_>>();
+            .collect();
 
         RedisResponse::Array(l)
     }

@@ -1,9 +1,16 @@
 use crate::response::RedisResponse;
 use crate::server::{ServerState, StreamEntry, StreamEntryId, StreamKey};
 use anyhow::{Result, bail};
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::time::Duration;
+use tokio::sync::Notify;
+use tokio::time::timeout;
+use futures::future::select_all;
 
 pub struct XRead {
     pub keys: Vec<(StreamKey, StreamEntryId)>,
+    pub block: Option<f64>, // None = non-blocking; Some(0.0) = infinite; Some(ms) = timeout ms
 }
 
 impl XRead {
@@ -28,33 +35,83 @@ impl XRead {
             .map(|(key, id_str)| Ok((StreamKey(key.clone()), StreamEntryId::from_str(id_str)?)))
             .collect::<Result<Vec<_>>>()?;
 
-        Ok(XRead { keys })
+        let block = args
+            .iter()
+            .position(|a| a.eq_ignore_ascii_case("BLOCK"))
+            .map(|i| args[i + 1].parse::<f64>())
+            .transpose()?;
+
+        Ok(XRead { keys, block })
     }
 
-    pub fn execute(self, state: &ServerState) -> RedisResponse {
-        let results = self
-            .keys
-            .into_iter()
-            .map(|(key, id)| {
-                let entries = state
-                    .stream_values
-                    .get(&key)
-                    .map(|list| {
-                        list.iter()
-                            .skip_while(|e| e.id() <= &id)
-                            .map(StreamEntry::to_redis_response)
-                            .collect::<Vec<_>>()
-                    })
-                    .unwrap_or_default();
+    pub async fn execute(self, server: &Rc<RefCell<ServerState>>) -> Result<RedisResponse> {
+        loop {
+            let results: Vec<RedisResponse> = self
+                .keys
+                .iter()
+                .map(|(key, id)| {
+                    let entries = server
+                        .borrow()
+                        .stream_values
+                        .get(key)
+                        .map(|list| {
+                            list.iter()
+                                .skip_while(|e| e.id() <= id)
+                                .map(StreamEntry::to_redis_response)
+                                .collect::<Vec<_>>()
+                        })
+                        .unwrap_or_default();
 
-                RedisResponse::Array(vec![
-                    RedisResponse::Bulk(key.0),
-                    RedisResponse::Array(entries),
-                ])
-            })
-            .collect();
+                    RedisResponse::Array(vec![
+                        RedisResponse::Bulk(key.0.clone()),
+                        RedisResponse::Array(entries),
+                    ])
+                })
+                .collect();
 
-        RedisResponse::Array(results)
+            let has_entries = results.iter().any(|r| {
+                if let RedisResponse::Array(pair) = r {
+                    if let Some(RedisResponse::Array(entries)) = pair.get(1) {
+                        return !entries.is_empty();
+                    }
+                }
+                false
+            });
+
+            if has_entries {
+                return Ok(RedisResponse::Array(results));
+            }
+            match self.block {
+                Some(block_ms) => {
+                    let notify_handles: Vec<Rc<Notify>> = self
+                        .keys
+                        .iter()
+                        .map(|(key, _)| {
+                            server
+                                .borrow_mut()
+                                .stream_waiters
+                                .entry(key.clone())
+                                .or_insert_with(|| Rc::new(Notify::new()))
+                                .clone()
+                        })
+                        .collect();
+                    let mut waiters = Vec::new();
+                    for notify in &notify_handles {
+                        waiters.push(Box::pin(notify.notified()));
+                    }
+
+                    if block_ms > 0.0 {
+                        let duration = Duration::from_millis(block_ms as u64);
+                        if timeout(duration, select_all(waiters)).await.is_err() {
+                            return Ok(RedisResponse::NullArray);
+                        }
+                    } else {
+                        select_all(waiters).await;
+                    }
+                }
+                None => return Ok(RedisResponse::Array(results)),
+            }
+        }
     }
 }
 
@@ -79,8 +136,9 @@ mod tests {
         )
     }
 
-    fn state_with_entries(key: &str, entries: Vec<StreamEntry>) -> ServerState {
-        let mut state = ServerState::default();
+    fn state_with_entries(key: &str, entries: Vec<StreamEntry>) -> Rc<RefCell<ServerState>> {
+        let server = Rc::new(RefCell::new(ServerState::default()));
+        let mut state = server.borrow_mut();
         let list = state
             .stream_values
             .entry(StreamKey(key.to_string()))
@@ -88,12 +146,14 @@ mod tests {
         for entry in entries {
             list.push(entry);
         }
-        state
+        drop(state);
+        server
     }
 
     fn xread(key: &str, time: u64, seq: u64) -> XRead {
         XRead {
             keys: vec![(StreamKey(key.to_string()), StreamEntryId::new(time, seq))],
+            block: None,
         }
     }
 
@@ -144,18 +204,18 @@ mod tests {
 
     // --- execute ---
 
-    #[test]
-    fn execute_wraps_result_in_outer_array() {
-        let state = state_with_entries("k", vec![make_entry(200, 0, &[("f", "v")])]);
-        let response = xread("k", 100, 0).execute(&state);
+    #[tokio::test(flavor = "current_thread")]
+    async fn execute_wraps_result_in_outer_array() {
+        let server = state_with_entries("k", vec![make_entry(200, 0, &[("f", "v")])]);
+        let response = xread("k", 100, 0).execute(&server).await.unwrap();
         assert!(matches!(response, RedisResponse::Array(_)));
     }
 
-    #[test]
-    fn execute_entry_at_id_is_excluded() {
+    #[tokio::test(flavor = "current_thread")]
+    async fn execute_entry_at_id_is_excluded() {
         // XREAD is exclusive: entries with id == given id should NOT be returned
-        let state = state_with_entries("k", vec![make_entry(100, 0, &[("f", "v")])]);
-        let response = xread("k", 100, 0).execute(&state);
+        let server = state_with_entries("k", vec![make_entry(100, 0, &[("f", "v")])]);
+        let response = xread("k", 100, 0).execute(&server).await.unwrap();
         let RedisResponse::Array(outer) = response else {
             panic!("expected Array, got {response:?}");
         };
@@ -168,9 +228,9 @@ mod tests {
         assert!(entries.is_empty());
     }
 
-    #[test]
-    fn execute_returns_entries_strictly_after_id() {
-        let state = state_with_entries(
+    #[tokio::test(flavor = "current_thread")]
+    async fn execute_returns_entries_strictly_after_id() {
+        let server = state_with_entries(
             "k",
             vec![
                 make_entry(100, 0, &[("f", "a")]),
@@ -178,7 +238,7 @@ mod tests {
                 make_entry(300, 0, &[("f", "c")]),
             ],
         );
-        let response = xread("k", 100, 0).execute(&state);
+        let response = xread("k", 100, 0).execute(&server).await.unwrap();
         let RedisResponse::Array(outer) = response else {
             panic!("expected Array");
         };
@@ -192,10 +252,10 @@ mod tests {
         assert_eq!(entries.len(), 2);
     }
 
-    #[test]
-    fn execute_missing_key_returns_empty_entries() {
-        let state = ServerState::default();
-        let response = xread("missing", 0, 0).execute(&state);
+    #[tokio::test(flavor = "current_thread")]
+    async fn execute_missing_key_returns_empty_entries() {
+        let server = Rc::new(RefCell::new(ServerState::default()));
+        let response = xread("missing", 0, 0).execute(&server).await.unwrap();
         let RedisResponse::Array(outer) = response else {
             panic!("expected Array");
         };
@@ -209,9 +269,9 @@ mod tests {
         assert!(entries.is_empty());
     }
 
-    #[test]
-    fn execute_result_contains_key_name_and_entries() {
-        let state = state_with_entries(
+    #[tokio::test(flavor = "current_thread")]
+    async fn execute_result_contains_key_name_and_entries() {
+        let server = state_with_entries(
             "mystream",
             vec![make_entry(
                 1526985054069,
@@ -219,7 +279,7 @@ mod tests {
                 &[("temperature", "36"), ("humidity", "95")],
             )],
         );
-        let response = xread("mystream", 0, 0).execute(&state);
+        let response = xread("mystream", 0, 0).execute(&server).await.unwrap();
         let RedisResponse::Array(outer) = response else {
             panic!("expected Array");
         };
@@ -255,27 +315,31 @@ mod tests {
         );
     }
 
-    #[test]
-    fn execute_multiple_keys_each_has_own_result() {
-        let mut state = ServerState::default();
-        state
-            .stream_values
-            .entry(StreamKey("s1".to_string()))
-            .or_default()
-            .push(make_entry(100, 0, &[("f", "first")]));
-        state
-            .stream_values
-            .entry(StreamKey("s2".to_string()))
-            .or_default()
-            .push(make_entry(200, 0, &[("f", "second")]));
+    #[tokio::test(flavor = "current_thread")]
+    async fn execute_multiple_keys_each_has_own_result() {
+        let server = Rc::new(RefCell::new(ServerState::default()));
+        {
+            let mut state = server.borrow_mut();
+            state
+                .stream_values
+                .entry(StreamKey("s1".to_string()))
+                .or_default()
+                .push(make_entry(100, 0, &[("f", "first")]));
+            state
+                .stream_values
+                .entry(StreamKey("s2".to_string()))
+                .or_default()
+                .push(make_entry(200, 0, &[("f", "second")]));
+        }
 
         let cmd = XRead {
             keys: vec![
                 (StreamKey("s1".to_string()), StreamEntryId::new(0, 0)),
                 (StreamKey("s2".to_string()), StreamEntryId::new(0, 0)),
             ],
+            block: None,
         };
-        let response = cmd.execute(&state);
+        let response = cmd.execute(&server).await.unwrap();
         let RedisResponse::Array(outer) = response else {
             panic!("expected Array");
         };
