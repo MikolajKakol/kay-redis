@@ -103,7 +103,7 @@ impl RedisCommand {
             RedisCommand::Echo(cmd) => Ok(cmd.execute()),
             RedisCommand::Type(cmd) => Ok(cmd.execute(&*server.borrow())),
             RedisCommand::Multi(multi) => Ok(multi.execute(&mut *server.borrow_mut())),
-            RedisCommand::Exec(cmd) => Ok(cmd.execute(&mut *server.borrow_mut())),
+            RedisCommand::Exec(cmd) => Ok(cmd.execute(server).await),
             RedisCommand::Set(cmd) => Ok(cmd.execute(&mut *server.borrow_mut())),
             RedisCommand::Incr(cmd) => Ok(cmd.execute(&mut *server.borrow_mut())),
             RedisCommand::Get(cmd) => Ok(cmd.execute(&*server.borrow())),

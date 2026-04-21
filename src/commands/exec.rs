@@ -4,6 +4,7 @@ use std::rc::Rc;
 use crate::response::RedisResponse;
 use crate::server::ServerState;
 use anyhow::Result;
+use async_recursion::async_recursion;
 
 pub struct Exec {}
 
@@ -12,6 +13,7 @@ impl Exec {
         Ok(Exec {})
     }
 
+    #[async_recursion(?Send)]
     pub async fn execute(self, state: &Rc<RefCell<ServerState>>) -> RedisResponse {
         let transaction = state.borrow_mut().transaction.take();
         match transaction {
@@ -24,11 +26,10 @@ impl Exec {
                 }
                 RedisResponse::Array(responses)
             }
-            None =>  RedisResponse::String("OK".to_string()),
+            None => RedisResponse::String("OK".to_string()),
         }
     }
 }
 
 #[cfg(test)]
-mod tests {
-}
+mod tests {}
