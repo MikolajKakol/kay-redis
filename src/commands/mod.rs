@@ -62,6 +62,32 @@ pub enum RedisCommand {
 }
 
 impl RedisCommand {
+    fn is_transactional(&self) -> bool {
+        matches!(self, RedisCommand::Multi(_) | RedisCommand::Exec(_))
+    }
+
+    fn is_read_only(&self) -> bool {
+        match self {
+            RedisCommand::Ping(_)
+            | RedisCommand::Echo(_)
+            | RedisCommand::Type(_)
+            | RedisCommand::Get(_)
+            | RedisCommand::LLen(_)
+            | RedisCommand::XRange(_)
+            | RedisCommand::XRead(_)
+            | RedisCommand::LRange(_) => true,
+            RedisCommand::Multi(_)
+            | RedisCommand::Exec(_)
+            | RedisCommand::Set(_)
+            | RedisCommand::Incr(_)
+            | RedisCommand::RPush(_)
+            | RedisCommand::LPush(_)
+            | RedisCommand::LPop(_)
+            | RedisCommand::BLPop(_)
+            | RedisCommand::XAdd(_) => false,
+        }
+    }
+
     pub fn parse(text: &str) -> Result<Self> {
         let args = parse_resp_args(text);
         if args.is_empty() {
@@ -90,13 +116,11 @@ impl RedisCommand {
     }
 
     pub async fn execute(self, server: &Rc<RefCell<ServerState>>) -> Result<RedisResponse> {
+        if !self.is_transactional() && !self.is_read_only()
+            && let Some(transaction) = &mut (&mut *server.borrow_mut()).transaction
         {
-            if !matches!(self, RedisCommand::Exec(_))
-                && let Some(transaction) = &mut (&mut *server.borrow_mut()).transaction
-            {
-                transaction.push(self);
-                return Ok(RedisResponse::String("QUEUED".to_string()));
-            }
+            transaction.push(self);
+            return Ok(RedisResponse::String("QUEUED".to_string()));
         }
         match self {
             RedisCommand::Ping(cmd) => Ok(cmd.execute()),
