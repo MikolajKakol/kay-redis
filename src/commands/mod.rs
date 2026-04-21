@@ -1,5 +1,6 @@
 mod blpop;
 mod echo;
+mod exec;
 mod get;
 mod incr;
 mod llen;
@@ -17,6 +18,7 @@ mod xread;
 
 use blpop::BLPop;
 use echo::Echo;
+use exec::Exec;
 use get::Get;
 use incr::Incr;
 use llen::LLen;
@@ -44,6 +46,7 @@ pub enum RedisCommand {
     Echo(Echo),
     Type(Type),
     Multi(Multi),
+    Exec(Exec),
     Set(Set),
     Get(Get),
     Incr(Incr),
@@ -69,6 +72,7 @@ impl RedisCommand {
             "ECHO" => Ok(RedisCommand::Echo(Echo::parse(&args)?)),
             "TYPE" => Ok(RedisCommand::Type(Type::parse(&args)?)),
             "MULTI" => Ok(RedisCommand::Multi(Multi::parse(&args)?)),
+            "EXEC" => Ok(RedisCommand::Exec(Exec::parse(&args)?)),
             "SET" => Ok(RedisCommand::Set(Set::parse(&args)?)),
             "GET" => Ok(RedisCommand::Get(Get::parse(&args)?)),
             "RPUSH" => Ok(RedisCommand::RPush(RPush::parse(&args)?)),
@@ -86,15 +90,20 @@ impl RedisCommand {
     }
 
     pub async fn execute(self, server: &Rc<RefCell<ServerState>>) -> Result<RedisResponse> {
-        if let Some(transaction) = &mut (&mut *server.borrow_mut()).transaction {
-            transaction.push(self);
-            return Ok(RedisResponse::String("QUEUED".to_string()));
+        {
+            if !matches!(self, RedisCommand::Exec(_))
+                && let Some(transaction) = &mut (&mut *server.borrow_mut()).transaction
+            {
+                transaction.push(self);
+                return Ok(RedisResponse::String("QUEUED".to_string()));
+            }
         }
         match self {
             RedisCommand::Ping(cmd) => Ok(cmd.execute()),
             RedisCommand::Echo(cmd) => Ok(cmd.execute()),
             RedisCommand::Type(cmd) => Ok(cmd.execute(&*server.borrow())),
             RedisCommand::Multi(multi) => Ok(multi.execute(&mut *server.borrow_mut())),
+            RedisCommand::Exec(cmd) => Ok(cmd.execute(&mut *server.borrow_mut())),
             RedisCommand::Set(cmd) => Ok(cmd.execute(&mut *server.borrow_mut())),
             RedisCommand::Incr(cmd) => Ok(cmd.execute(&mut *server.borrow_mut())),
             RedisCommand::Get(cmd) => Ok(cmd.execute(&*server.borrow())),
