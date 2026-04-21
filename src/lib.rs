@@ -39,6 +39,7 @@ pub async fn run(args: PassedArgs) -> Result<()> {
         },
         addr: SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), args.port),
         master_addr: if let Some(addr) = &args.replicaof {
+            let addr = addr.replace("localhost", "127.0.0.1").replace(" ", ":");
             Some(SocketAddr::from(addr.parse::<SocketAddr>()?))
         } else {
             None
@@ -111,12 +112,9 @@ async fn handle_master(mut stream: TcpStream, server: Rc<RefCell<ServerState>>) 
         stream.peer_addr()?
     );
     loop {
-        let reqest = RedisResponse::Array(
-            vec![RedisResponse::Bulk("PING".to_string())]
-        );
+        let reqest = RedisResponse::Array(vec![RedisResponse::Bulk("PING".to_string())]);
         reqest.write(&mut stream).await?;
-        
-        
+
         let mut buf = vec![0u8; 4096];
         let n = stream.read(&mut buf).await?;
         if n == 0 {
