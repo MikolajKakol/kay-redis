@@ -10,8 +10,13 @@ impl Discard {
     }
 
     pub fn execute(self, state: &mut ClientState) -> RedisResponse {
-        state.transaction = None;
-        RedisResponse::String("OK".to_string())
+        match state.transaction {
+            Some(_) => {
+                state.transaction = None;
+                RedisResponse::String("OK".to_string())
+            }
+            None =>  RedisResponse::Error("DISCARD without MULTI".to_string())
+        }
     }
 }
 
