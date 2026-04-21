@@ -4,6 +4,7 @@ mod echo;
 mod exec;
 mod get;
 mod incr;
+mod info;
 mod llen;
 mod lpop;
 mod lpush;
@@ -23,6 +24,7 @@ use echo::Echo;
 use exec::Exec;
 use get::Get;
 use incr::Incr;
+use info::Info;
 use llen::LLen;
 use lpop::LPop;
 use lpush::LPush;
@@ -46,6 +48,7 @@ use crate::server::{ClientState, ServerState};
 pub enum RedisCommand {
     Ping(Ping),
     Echo(Echo),
+    Info(Info),
     Type(Type),
     Multi(Multi),
     Exec(Exec),
@@ -100,6 +103,7 @@ impl RedisCommand {
             "PING" => Ok(RedisCommand::Ping(Ping::parse(&args)?)),
             "ECHO" => Ok(RedisCommand::Echo(Echo::parse(&args)?)),
             "TYPE" => Ok(RedisCommand::Type(Type::parse(&args)?)),
+            "INFO" => Ok(RedisCommand::Info(Info::parse(&args)?)),
             "MULTI" => Ok(RedisCommand::Multi(Multi::parse(&args)?)),
             "EXEC" => Ok(RedisCommand::Exec(Exec::parse(&args)?)),
             "DISCARD" => Ok(RedisCommand::Discard(Discard::parse(&args)?)),
@@ -134,6 +138,7 @@ impl RedisCommand {
             RedisCommand::Ping(cmd) => Ok(cmd.execute()),
             RedisCommand::Echo(cmd) => Ok(cmd.execute()),
             RedisCommand::Type(cmd) => Ok(cmd.execute(&*server.borrow())),
+            RedisCommand::Info(cmd) => Ok(cmd.execute(client_state)),
             RedisCommand::Multi(multi) => Ok(multi.execute(client_state)),
             RedisCommand::Exec(cmd) => Ok(cmd.execute(server, client_state).await),
             RedisCommand::Discard(cmd) => Ok(cmd.execute(client_state)),
