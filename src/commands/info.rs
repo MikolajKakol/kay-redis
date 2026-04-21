@@ -1,5 +1,5 @@
 use crate::response::RedisResponse;
-use crate::server::ServerState;
+use crate::server::{Role, ServerState};
 use anyhow::Result;
 
 pub struct Info {
@@ -14,7 +14,7 @@ impl Info {
     }
 
     pub fn execute(self, state: &ServerState) -> RedisResponse {
-        let role = if state.config.replicaof.is_some() {
+        let role = if state.config.role == Role::Slave {
             "slave"
         } else {
             "master"

@@ -31,6 +31,12 @@ impl RedisResponse {
             RedisResponse::Error(msg) => format!("-ERR {}\r\n", msg).into_bytes(),
         }
     }
+
+
+    pub async fn write(self, stream: &mut TcpStream) -> Result<()> {
+        stream.write_all(&self.to_bytes()).await?;
+        Ok(())
+    }
 }
 
 impl FromIterator<RedisResponse> for RedisResponse {
@@ -39,7 +45,3 @@ impl FromIterator<RedisResponse> for RedisResponse {
     }
 }
 
-pub async fn write_response(stream: &mut TcpStream, response: RedisResponse) -> Result<()> {
-    stream.write_all(&response.to_bytes()).await?;
-    Ok(())
-}
