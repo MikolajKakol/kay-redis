@@ -1,4 +1,4 @@
-use crate::response::RedisResponse;
+use crate::message::RedisMessage;
 use crate::server::{ServerState, StreamEntry, StreamEntryId, StreamKey};
 use anyhow::{Result, bail};
 
@@ -30,9 +30,9 @@ impl XRange {
         })
     }
 
-    pub fn execute(self, state: &ServerState) -> RedisResponse {
+    pub fn execute(self, state: &ServerState) -> RedisMessage {
         let Some(list) = state.stream_values.get(&self.key) else {
-            return RedisResponse::NullArray;
+            return RedisMessage::NullArray;
         };
         let start_id = self.time_start;
         let end_id = self.time_end;
@@ -55,14 +55,14 @@ impl XRange {
             .map(StreamEntry::to_redis_response)
             .collect();
 
-        RedisResponse::Array(l)
+        RedisMessage::Array(l)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::response::RedisResponse;
+    use crate::message::RedisMessage;
     use crate::server::{ServerState, StreamEntry, StreamKey};
 
     fn args(s: &[&str]) -> Vec<String> {
@@ -133,7 +133,7 @@ mod tests {
             time_start: Some(StreamEntryId::new(0, 0)),
             time_end: Some(StreamEntryId::new(9999, 0)),
         };
-        assert_eq!(cmd.execute(&state), RedisResponse::NullArray);
+        assert_eq!(cmd.execute(&state), RedisMessage::NullArray);
     }
 
     #[test]
@@ -164,7 +164,7 @@ mod tests {
         let response = cmd.execute(&state);
 
         // Expect an outer array with 2 entries
-        let RedisResponse::Array(outer) = response else {
+        let RedisMessage::Array(outer) = response else {
             panic!("expected Array, got {response:?}");
         };
         assert_eq!(outer.len(), 2);
@@ -186,7 +186,7 @@ mod tests {
             time_end: Some(StreamEntryId::new(300, 0)),
         };
         let response = cmd.execute(&state);
-        let RedisResponse::Array(outer) = response else {
+        let RedisMessage::Array(outer) = response else {
             panic!("expected Array, got {response:?}");
         };
         assert_eq!(outer.len(), 2);
@@ -208,7 +208,7 @@ mod tests {
             time_end: Some(StreamEntryId::new(200, 0)),
         };
         let response = cmd.execute(&state);
-        let RedisResponse::Array(outer) = response else {
+        let RedisMessage::Array(outer) = response else {
             panic!("expected Array, got {response:?}");
         };
         assert_eq!(outer.len(), 2);
@@ -229,7 +229,7 @@ mod tests {
             time_end: Some(StreamEntryId::new(400, 0)),
         };
         let response = cmd.execute(&state);
-        let RedisResponse::Array(outer) = response else {
+        let RedisMessage::Array(outer) = response else {
             panic!("expected Array, got {response:?}");
         };
         assert_eq!(outer.len(), 0);
@@ -253,30 +253,30 @@ mod tests {
             time_end: Some(StreamEntryId::new(1526985054069, 0)),
         };
         let response = cmd.execute(&state);
-        let RedisResponse::Array(outer) = response else {
+        let RedisMessage::Array(outer) = response else {
             panic!("expected Array, got {response:?}");
         };
         assert_eq!(outer.len(), 1);
 
-        let RedisResponse::Array(entry) = &outer[0] else {
+        let RedisMessage::Array(entry) = &outer[0] else {
             panic!("expected inner Array for entry");
         };
         assert_eq!(entry.len(), 2);
 
         // First element: the stream ID
-        assert_eq!(entry[0], RedisResponse::Bulk("1526985054069-0".to_string()));
+        assert_eq!(entry[0], RedisMessage::Bulk("1526985054069-0".to_string()));
 
         // Second element: flat list of field/value pairs
-        let RedisResponse::Array(fields) = &entry[1] else {
+        let RedisMessage::Array(fields) = &entry[1] else {
             panic!("expected Array for fields");
         };
         assert_eq!(
             fields,
             &vec![
-                RedisResponse::Bulk("temperature".to_string()),
-                RedisResponse::Bulk("36".to_string()),
-                RedisResponse::Bulk("humidity".to_string()),
-                RedisResponse::Bulk("95".to_string()),
+                RedisMessage::Bulk("temperature".to_string()),
+                RedisMessage::Bulk("36".to_string()),
+                RedisMessage::Bulk("humidity".to_string()),
+                RedisMessage::Bulk("95".to_string()),
             ]
         );
     }

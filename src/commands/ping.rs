@@ -1,4 +1,4 @@
-use crate::response::RedisResponse;
+use crate::message::RedisMessage;
 use anyhow::Result;
 
 pub struct Ping;
@@ -7,15 +7,15 @@ impl Ping {
     pub fn parse(_args: &[String]) -> Result<Self> {
         Ok(Ping)
     }
-    pub fn execute(&self) -> RedisResponse {
-        RedisResponse::String("PONG".to_string())
+    pub fn execute(&self) -> RedisMessage {
+        RedisMessage::String("PONG".to_string())
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::Ping;
-    use crate::response::RedisResponse;
+    use crate::message::RedisMessage;
 
     fn args(s: &[&str]) -> Vec<String> {
         s.iter().map(|s| s.to_string()).collect()
@@ -34,6 +34,6 @@ mod tests {
     #[test]
     fn execute_returns_pong() {
         let ping = Ping::parse(&args(&[])).unwrap();
-        assert_eq!(ping.execute(), RedisResponse::String("PONG".to_string()));
+        assert_eq!(ping.execute(), RedisMessage::String("PONG".to_string()));
     }
 }

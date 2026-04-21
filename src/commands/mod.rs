@@ -42,7 +42,7 @@ use anyhow::{Result, bail};
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use crate::response::RedisResponse;
+use crate::message::RedisMessage;
 use crate::server::{ClientState, ServerState};
 
 pub enum RedisCommand {
@@ -127,12 +127,12 @@ impl RedisCommand {
         self,
         server: &Rc<RefCell<ServerState>>,
         client_state: &mut ClientState,
-    ) -> Result<RedisResponse> {
+    ) -> Result<RedisMessage> {
         if !self.is_transactional()
             && let Some(transaction) = &mut client_state.transaction
         {
             transaction.push(self);
-            return Ok(RedisResponse::String("QUEUED".to_string()));
+            return Ok(RedisMessage::String("QUEUED".to_string()));
         }
         match self {
             RedisCommand::Ping(cmd) => Ok(cmd.execute()),

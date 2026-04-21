@@ -1,4 +1,4 @@
-use crate::response::RedisResponse;
+use crate::message::RedisMessage;
 use anyhow::{Result, bail};
 
 pub struct Echo {
@@ -14,8 +14,8 @@ impl Echo {
             message: args[1].clone(),
         })
     }
-    pub fn execute(&self) -> RedisResponse {
-        RedisResponse::Bulk(self.message.clone())
+    pub fn execute(&self) -> RedisMessage {
+        RedisMessage::Bulk(self.message.clone())
     }
 }
 
@@ -56,7 +56,7 @@ mod tests {
         let echo = Echo {
             message: "hello".to_string(),
         };
-        assert_eq!(echo.execute(), RedisResponse::Bulk("hello".to_string()));
+        assert_eq!(echo.execute(), RedisMessage::Bulk("hello".to_string()));
     }
 
     #[test]
@@ -64,6 +64,6 @@ mod tests {
         let echo = Echo {
             message: String::new(),
         };
-        assert_eq!(echo.execute(), RedisResponse::Bulk(String::new()));
+        assert_eq!(echo.execute(), RedisMessage::Bulk(String::new()));
     }
 }

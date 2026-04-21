@@ -1,4 +1,4 @@
-use crate::response::RedisResponse;
+use crate::message::RedisMessage;
 use crate::server::{Role, ServerState};
 use anyhow::Result;
 
@@ -13,7 +13,7 @@ impl Info {
         })
     }
 
-    pub fn execute(self, state: &ServerState) -> RedisResponse {
+    pub fn execute(self, state: &ServerState) -> RedisMessage {
         let role = if state.config.role == Role::Slave {
             "slave"
         } else {
@@ -21,7 +21,7 @@ impl Info {
         };
         let master_replid = &state.config.master_replid;
         let master_repl_offset = state.config.master_repl_offset;
-        RedisResponse::Bulk(format!(
+        RedisMessage::Bulk(format!(
             "role:{role}\n\
             master_replid:{master_replid}\n\
             master_repl_offset:{master_repl_offset}\n\

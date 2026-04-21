@@ -2,7 +2,7 @@ use anyhow::Result;
 use std::cmp::Ordering;
 use std::ops::Deref;
 
-use crate::response::RedisResponse;
+use crate::message::RedisMessage;
 
 #[derive(Debug, Clone, PartialEq, Hash, Eq)]
 pub struct StreamKey(pub String);
@@ -48,17 +48,17 @@ impl StreamEntry {
         format!("{}-{}", self.id.time, self.id.sequence)
     }
 
-    pub fn to_redis_response(&self) -> RedisResponse {
+    pub fn to_redis_response(&self) -> RedisMessage {
         let e = self;
-        RedisResponse::Array(vec![
-            RedisResponse::Bulk(e.id_string()),
-            RedisResponse::Array(
+        RedisMessage::Array(vec![
+            RedisMessage::Bulk(e.id_string()),
+            RedisMessage::Array(
                 e.values_ref()
                     .iter()
                     .flat_map(|f| {
                         [
-                            RedisResponse::Bulk(f.0.clone()),
-                            RedisResponse::Bulk(f.1.clone()),
+                            RedisMessage::Bulk(f.0.clone()),
+                            RedisMessage::Bulk(f.1.clone()),
                         ]
                     })
                     .collect(),

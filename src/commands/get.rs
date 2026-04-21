@@ -1,5 +1,5 @@
 use crate::current_time_ms;
-use crate::response::RedisResponse;
+use crate::message::RedisMessage;
 use crate::server::ServerState;
 use anyhow::{Result, bail};
 
@@ -16,17 +16,17 @@ impl Get {
             key: args[1].clone(),
         })
     }
-    pub fn execute(self, state: &ServerState) -> RedisResponse {
+    pub fn execute(self, state: &ServerState) -> RedisMessage {
         match state.values.get(&self.key) {
             Some(entry) => {
                 if let Some(expiry) = entry.expiry {
                     if expiry < current_time_ms() {
-                        return RedisResponse::Null;
+                        return RedisMessage::Null;
                     }
                 }
-                RedisResponse::Bulk(entry.value.clone())
+                RedisMessage::Bulk(entry.value.clone())
             }
-            None => RedisResponse::Null,
+            None => RedisMessage::Null,
         }
     }
 }
@@ -34,7 +34,7 @@ impl Get {
 #[cfg(test)]
 mod tests {
     use super::Get;
-    use crate::response::RedisResponse;
+    use crate::message::RedisMessage;
     use crate::server::{EntryValue, ServerState};
 
     fn args(s: &[&str]) -> Vec<String> {
@@ -77,7 +77,7 @@ mod tests {
         };
         assert_eq!(
             cmd.execute(&state),
-            RedisResponse::Bulk("hello".to_string())
+            RedisMessage::Bulk("hello".to_string())
         );
     }
 
@@ -87,7 +87,7 @@ mod tests {
         let cmd = Get {
             key: "missing".to_string(),
         };
-        assert_eq!(cmd.execute(&state), RedisResponse::Null);
+        assert_eq!(cmd.execute(&state), RedisMessage::Null);
     }
 
     #[test]
@@ -97,7 +97,7 @@ mod tests {
         let cmd = Get {
             key: "mykey".to_string(),
         };
-        assert_eq!(cmd.execute(&state), RedisResponse::Null);
+        assert_eq!(cmd.execute(&state), RedisMessage::Null);
     }
 
     #[test]
@@ -108,7 +108,7 @@ mod tests {
         };
         assert_eq!(
             cmd.execute(&state),
-            RedisResponse::Bulk("hello".to_string())
+            RedisMessage::Bulk("hello".to_string())
         );
     }
 
@@ -120,7 +120,7 @@ mod tests {
         };
         assert_eq!(
             cmd.execute(&state),
-            RedisResponse::Bulk("hello".to_string())
+            RedisMessage::Bulk("hello".to_string())
         );
     }
 }

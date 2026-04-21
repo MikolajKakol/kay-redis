@@ -1,4 +1,4 @@
-use crate::response::RedisResponse;
+use crate::message::RedisMessage;
 use crate::server::{ListKey, ServerState};
 use anyhow::{Result, bail};
 
@@ -19,9 +19,9 @@ impl LRange {
             end: args[3].parse()?,
         })
     }
-    pub fn execute(self, state: &ServerState) -> RedisResponse {
+    pub fn execute(self, state: &ServerState) -> RedisMessage {
         let Some(list) = state.list_values.get(&self.key) else {
-            return RedisResponse::Array(vec![]);
+            return RedisMessage::Array(vec![]);
         };
         let len = list.len() as isize;
         let start = if self.start < 0 {
@@ -35,18 +35,18 @@ impl LRange {
             self.end.min(len - 1)
         };
         if end < 0 || start > end {
-            return RedisResponse::Array(vec![]);
+            return RedisMessage::Array(vec![]);
         }
         let start = start as usize;
         let count = (end - start as isize + 1) as usize;
-        let items: Vec<RedisResponse> = list
+        let items: Vec<RedisMessage> = list
             .iter()
             .skip(start)
             .take(count)
             .cloned()
-            .map(|s| RedisResponse::Bulk(s))
+            .map(|s| RedisMessage::Bulk(s))
             .collect();
-        RedisResponse::Array(items)
+        RedisMessage::Array(items)
     }
 }
 
@@ -99,11 +99,11 @@ mod tests {
         state_with_list("mylist", &["a", "b", "c", "d", "e"])
     }
 
-    fn av(items: &[&str]) -> RedisResponse {
-        RedisResponse::Array(
+    fn av(items: &[&str]) -> RedisMessage {
+        RedisMessage::Array(
             items
                 .iter()
-                .map(|s| RedisResponse::Bulk(s.to_string()))
+                .map(|s| RedisMessage::Bulk(s.to_string()))
                 .collect(),
         )
     }
@@ -171,7 +171,7 @@ mod tests {
             start: 3,
             end: 1,
         };
-        assert_eq!(cmd.execute(&state), RedisResponse::Array(vec![]));
+        assert_eq!(cmd.execute(&state), RedisMessage::Array(vec![]));
     }
 
     #[test]
@@ -182,7 +182,7 @@ mod tests {
             start: 10,
             end: 20,
         };
-        assert_eq!(cmd.execute(&state), RedisResponse::Array(vec![]));
+        assert_eq!(cmd.execute(&state), RedisMessage::Array(vec![]));
     }
 
     #[test]
@@ -204,7 +204,7 @@ mod tests {
             start: 0,
             end: -1,
         };
-        assert_eq!(cmd.execute(&state), RedisResponse::Array(vec![]));
+        assert_eq!(cmd.execute(&state), RedisMessage::Array(vec![]));
     }
 
     #[test]
@@ -215,6 +215,6 @@ mod tests {
             start: 0,
             end: -1,
         };
-        assert_eq!(cmd.execute(&state), RedisResponse::Array(vec![]));
+        assert_eq!(cmd.execute(&state), RedisMessage::Array(vec![]));
     }
 }

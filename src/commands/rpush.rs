@@ -1,4 +1,4 @@
-use crate::response::RedisResponse;
+use crate::message::RedisMessage;
 use crate::server::{ListKey, ServerState};
 use anyhow::{Result, bail};
 
@@ -17,7 +17,7 @@ impl RPush {
             values: args[2..].to_vec(),
         })
     }
-    pub fn execute(self, state: &mut ServerState) -> RedisResponse {
+    pub fn execute(self, state: &mut ServerState) -> RedisMessage {
         let list = state
             .list_values
             .entry(self.key.clone())
@@ -29,14 +29,14 @@ impl RPush {
         if let Some(notify) = state.list_waiters.get(&self.key) {
             notify.notify_one();
         }
-        RedisResponse::Integer(len)
+        RedisMessage::Integer(len)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::RPush;
-    use crate::response::RedisResponse;
+    use crate::message::RedisMessage;
     use crate::server::{ListKey, ServerState};
     use std::collections::VecDeque;
     use std::rc::Rc;
@@ -109,7 +109,7 @@ mod tests {
             values: vec!["b".to_string()],
         };
         let response = cmd.execute(&mut state);
-        assert_eq!(response, RedisResponse::Integer(2));
+        assert_eq!(response, RedisMessage::Integer(2));
     }
 
     #[test]
@@ -120,7 +120,7 @@ mod tests {
             values: vec!["a".to_string()],
         };
         let response = cmd.execute(&mut state);
-        assert_eq!(response, RedisResponse::Integer(1));
+        assert_eq!(response, RedisMessage::Integer(1));
         assert!(state.list_values.contains_key(&ListKey("k".to_string())));
     }
 
@@ -165,6 +165,6 @@ mod tests {
             values: vec!["v".to_string()],
         };
         let response = cmd.execute(&mut state);
-        assert_eq!(response, RedisResponse::Integer(1));
+        assert_eq!(response, RedisMessage::Integer(1));
     }
 }

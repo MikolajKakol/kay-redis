@@ -1,4 +1,4 @@
-use crate::response::RedisResponse;
+use crate::message::RedisMessage;
 use crate::server::{ListKey, ServerState};
 use anyhow::{Result, bail};
 
@@ -17,7 +17,7 @@ impl LPush {
             values: args[2..].to_vec(),
         })
     }
-    pub fn execute(self, state: &mut ServerState) -> RedisResponse {
+    pub fn execute(self, state: &mut ServerState) -> RedisMessage {
         let list = state
             .list_values
             .entry(self.key)
@@ -25,7 +25,7 @@ impl LPush {
         for value in &self.values {
             list.push_front(value.clone());
         }
-        RedisResponse::Integer(list.len())
+        RedisMessage::Integer(list.len())
     }
 }
 
@@ -95,7 +95,7 @@ mod tests {
             key: ListKey("mylist".to_string()),
             values: vec!["a".to_string()],
         };
-        assert_eq!(cmd.execute(&mut state), RedisResponse::Integer(2));
+        assert_eq!(cmd.execute(&mut state), RedisMessage::Integer(2));
     }
 
     #[test]
@@ -105,7 +105,7 @@ mod tests {
             key: ListKey("newlist".to_string()),
             values: vec!["x".to_string()],
         };
-        assert_eq!(cmd.execute(&mut state), RedisResponse::Integer(1));
+        assert_eq!(cmd.execute(&mut state), RedisMessage::Integer(1));
         assert!(
             state
                 .list_values

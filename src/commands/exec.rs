@@ -1,7 +1,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use crate::response::RedisResponse;
+use crate::message::RedisMessage;
 use crate::server::{ClientState, ServerState};
 use anyhow::Result;
 use async_recursion::async_recursion;
@@ -18,7 +18,7 @@ impl Exec {
         self,
         state: &Rc<RefCell<ServerState>>,
         client_state: &mut ClientState,
-    ) -> RedisResponse {
+    ) -> RedisMessage {
         let transaction = client_state.transaction.take();
         match transaction {
             Some(transactions) => {
@@ -28,9 +28,9 @@ impl Exec {
                     // TODO handle errors
                     responses.push(response.unwrap());
                 }
-                RedisResponse::Array(responses)
+                RedisMessage::Array(responses)
             }
-            None => RedisResponse::Error("EXEC without MULTI".to_string()),
+            None => RedisMessage::Error("EXEC without MULTI".to_string()),
         }
     }
 }

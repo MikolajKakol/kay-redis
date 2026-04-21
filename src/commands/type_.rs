@@ -1,4 +1,4 @@
-use crate::response::RedisResponse;
+use crate::message::RedisMessage;
 use crate::server::{ListKey, ServerState, StreamKey};
 use anyhow::{Result, bail};
 
@@ -15,18 +15,18 @@ impl Type {
             key: args[1].clone(),
         })
     }
-    pub fn execute(self, state: &ServerState) -> RedisResponse {
+    pub fn execute(self, state: &ServerState) -> RedisMessage {
         if state.list_values.contains_key(&ListKey(self.key.clone())) {
-            RedisResponse::String("list".to_string())
+            RedisMessage::String("list".to_string())
         } else if state.values.contains_key(&self.key) {
-            RedisResponse::String("string".to_string())
+            RedisMessage::String("string".to_string())
         } else if state
             .stream_values
             .contains_key(&StreamKey(self.key.clone()))
         {
-            RedisResponse::String("stream".to_string())
+            RedisMessage::String("stream".to_string())
         } else {
-            RedisResponse::String("none".to_string())
+            RedisMessage::String("none".to_string())
         }
     }
 }

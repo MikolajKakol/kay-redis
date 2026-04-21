@@ -1,4 +1,4 @@
-use crate::response::RedisResponse;
+use crate::message::RedisMessage;
 use crate::server::EntryValue;
 use crate::server::ServerState;
 use anyhow::{Result, bail};
@@ -17,7 +17,7 @@ impl Incr {
         })
     }
 
-    pub fn execute(self, state: &mut ServerState) -> RedisResponse {
+    pub fn execute(self, state: &mut ServerState) -> RedisMessage {
         let entry = state
             .values
             .entry(self.key.clone())
@@ -28,12 +28,12 @@ impl Incr {
         let n: usize = match entry.value.parse() {
             Ok(n) => n,
             Err(_) => {
-                return RedisResponse::Error("value is not an integer or out of range".to_string());
+                return RedisMessage::Error("value is not an integer or out of range".to_string());
             }
         };
         let new_n = n + 1;
         entry.value = new_n.to_string();
-        RedisResponse::Integer(new_n)
+        RedisMessage::Integer(new_n)
     }
 }
 
@@ -75,7 +75,7 @@ mod tests {
         let cmd = Incr {
             key: "foo".to_string(),
         };
-        assert_eq!(cmd.execute(&mut state), RedisResponse::Integer(6));
+        assert_eq!(cmd.execute(&mut state), RedisMessage::Integer(6));
         assert_eq!(state.values["foo"].value, "6");
     }
 
@@ -89,6 +89,6 @@ mod tests {
         let cmd = Incr {
             key: "foo".to_string(),
         };
-        assert_eq!(cmd.execute(&mut state), RedisResponse::Integer(7));
+        assert_eq!(cmd.execute(&mut state), RedisMessage::Integer(7));
     }
 }

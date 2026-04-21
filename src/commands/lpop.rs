@@ -1,4 +1,4 @@
-use crate::response::RedisResponse;
+use crate::message::RedisMessage;
 use crate::server::{ListKey, ServerState};
 use anyhow::{Result, bail};
 
@@ -18,26 +18,26 @@ impl LPop {
             count,
         })
     }
-    pub fn execute(self, state: &mut ServerState) -> RedisResponse {
+    pub fn execute(self, state: &mut ServerState) -> RedisMessage {
         if let Some(count) = self.count {
-            let items: Vec<RedisResponse> = state
+            let items: Vec<RedisMessage> = state
                 .list_values
                 .get_mut(&self.key)
                 .map(|list| {
                     (0..count)
                         .filter_map(|_| list.pop_front())
-                        .map(RedisResponse::Bulk)
+                        .map(RedisMessage::Bulk)
                         .collect()
                 })
                 .unwrap_or_default();
-            RedisResponse::Array(items)
+            RedisMessage::Array(items)
         } else {
             state
                 .list_values
                 .get_mut(&self.key)
                 .and_then(|list| list.pop_front())
-                .map(RedisResponse::Bulk)
-                .unwrap_or(RedisResponse::Null)
+                .map(RedisMessage::Bulk)
+                .unwrap_or(RedisMessage::Null)
         }
     }
 }
@@ -110,7 +110,7 @@ mod tests {
         };
         assert_eq!(
             cmd.execute(&mut state),
-            RedisResponse::Bulk("a".to_string())
+            RedisMessage::Bulk("a".to_string())
         );
         // remaining list should be ["b", "c"]
         assert_eq!(state.list_values[&ListKey("k".to_string())].len(), 2);
@@ -123,7 +123,7 @@ mod tests {
             key: ListKey("k".to_string()),
             count: None,
         };
-        assert_eq!(cmd.execute(&mut state), RedisResponse::Null);
+        assert_eq!(cmd.execute(&mut state), RedisMessage::Null);
     }
 
     #[test]
@@ -133,7 +133,7 @@ mod tests {
             key: ListKey("missing".to_string()),
             count: None,
         };
-        assert_eq!(cmd.execute(&mut state), RedisResponse::Null);
+        assert_eq!(cmd.execute(&mut state), RedisMessage::Null);
     }
 
     // --- execute with count ---
@@ -147,9 +147,9 @@ mod tests {
         };
         assert_eq!(
             cmd.execute(&mut state),
-            RedisResponse::Array(vec![
-                RedisResponse::Bulk("a".to_string()),
-                RedisResponse::Bulk("b".to_string()),
+            RedisMessage::Array(vec![
+                RedisMessage::Bulk("a".to_string()),
+                RedisMessage::Bulk("b".to_string()),
             ])
         );
         assert_eq!(state.list_values[&ListKey("k".to_string())].len(), 2);
@@ -164,9 +164,9 @@ mod tests {
         };
         assert_eq!(
             cmd.execute(&mut state),
-            RedisResponse::Array(vec![
-                RedisResponse::Bulk("a".to_string()),
-                RedisResponse::Bulk("b".to_string()),
+            RedisMessage::Array(vec![
+                RedisMessage::Bulk("a".to_string()),
+                RedisMessage::Bulk("b".to_string()),
             ])
         );
     }
@@ -178,7 +178,7 @@ mod tests {
             key: ListKey("k".to_string()),
             count: Some(0),
         };
-        assert_eq!(cmd.execute(&mut state), RedisResponse::Array(vec![]));
+        assert_eq!(cmd.execute(&mut state), RedisMessage::Array(vec![]));
     }
 
     #[test]
@@ -188,7 +188,7 @@ mod tests {
             key: ListKey("k".to_string()),
             count: Some(3),
         };
-        assert_eq!(cmd.execute(&mut state), RedisResponse::Array(vec![]));
+        assert_eq!(cmd.execute(&mut state), RedisMessage::Array(vec![]));
     }
 
     #[test]
@@ -200,10 +200,10 @@ mod tests {
         };
         assert_eq!(
             cmd.execute(&mut state),
-            RedisResponse::Array(vec![
-                RedisResponse::Bulk("first".to_string()),
-                RedisResponse::Bulk("second".to_string()),
-                RedisResponse::Bulk("third".to_string()),
+            RedisMessage::Array(vec![
+                RedisMessage::Bulk("first".to_string()),
+                RedisMessage::Bulk("second".to_string()),
+                RedisMessage::Bulk("third".to_string()),
             ])
         );
     }

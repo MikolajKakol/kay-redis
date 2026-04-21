@@ -1,4 +1,4 @@
-use crate::response::RedisResponse;
+use crate::message::RedisMessage;
 use crate::server::ClientState;
 use anyhow::Result;
 
@@ -9,9 +9,9 @@ impl Multi {
         Ok(Multi {})
     }
 
-    pub fn execute(self, state: &mut ClientState) -> RedisResponse {
+    pub fn execute(self, state: &mut ClientState) -> RedisMessage {
         state.transaction = Some(vec![]);
-        RedisResponse::String("OK".to_string())
+        RedisMessage::String("OK".to_string())
     }
 }
 

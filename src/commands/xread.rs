@@ -1,4 +1,4 @@
-use crate::response::RedisResponse;
+use crate::message::RedisMessage;
 use crate::server::{Block, ServerState, StreamEntry, StreamEntryId, StreamKey};
 use anyhow::{Result, bail};
 use std::cell::RefCell;
@@ -57,7 +57,7 @@ impl XRead {
         Ok(XRead { keys, block })
     }
 
-    pub async fn execute(self, server: &Rc<RefCell<ServerState>>) -> Result<RedisResponse> {
+    pub async fn execute(self, server: &Rc<RefCell<ServerState>>) -> Result<RedisMessage> {
         let block = self.block;
         let keys: Vec<(StreamKey, StreamEntryId)> = self
             .keys
@@ -77,7 +77,7 @@ impl XRead {
             .collect();
 
         loop {
-            let results: Vec<RedisResponse> = keys
+            let results: Vec<RedisMessage> = keys
                 .iter()
                 .map(|(key, id)| {
                     let entries = server
@@ -92,16 +92,16 @@ impl XRead {
                         })
                         .unwrap_or_default();
 
-                    RedisResponse::Array(vec![
-                        RedisResponse::Bulk(key.0.clone()),
-                        RedisResponse::Array(entries),
+                    RedisMessage::Array(vec![
+                        RedisMessage::Bulk(key.0.clone()),
+                        RedisMessage::Array(entries),
                     ])
                 })
                 .collect();
 
             let has_entries = results.iter().any(|r| {
-                if let RedisResponse::Array(pair) = r {
-                    if let Some(RedisResponse::Array(entries)) = pair.get(1) {
+                if let RedisMessage::Array(pair) = r {
+                    if let Some(RedisMessage::Array(entries)) = pair.get(1) {
                         return !entries.is_empty();
                     }
                 }
@@ -109,7 +109,7 @@ impl XRead {
             });
 
             if has_entries {
-                return Ok(RedisResponse::Array(results));
+                return Ok(RedisMessage::Array(results));
             }
             match block {
                 Some(ref block) => {
@@ -130,10 +130,10 @@ impl XRead {
                     }
 
                     if block.wait(select_all(waiters)).await.is_none() {
-                        return Ok(RedisResponse::NullArray);
+                        return Ok(RedisMessage::NullArray);
                     }
                 }
-                None => return Ok(RedisResponse::Array(results)),
+                None => return Ok(RedisMessage::Array(results)),
             }
         }
     }
@@ -142,7 +142,7 @@ impl XRead {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::response::RedisResponse;
+    use crate::message::RedisMessage;
     use crate::server::{ServerState, StreamEntry, StreamKey};
 
     fn args(s: &[&str]) -> Vec<String> {
@@ -242,13 +242,13 @@ mod tests {
             block: None,
         };
         let response = cmd.execute(&server).await.unwrap();
-        let RedisResponse::Array(outer) = response else {
+        let RedisMessage::Array(outer) = response else {
             panic!("expected Array");
         };
-        let RedisResponse::Array(key_result) = &outer[0] else {
+        let RedisMessage::Array(key_result) = &outer[0] else {
             panic!("expected inner Array");
         };
-        let RedisResponse::Array(entries) = &key_result[1] else {
+        let RedisMessage::Array(entries) = &key_result[1] else {
             panic!("expected entries Array");
         };
         assert!(entries.is_empty(), "$ must skip all entries present at call time");
@@ -260,7 +260,7 @@ mod tests {
     async fn execute_wraps_result_in_outer_array() {
         let server = state_with_entries("k", vec![make_entry(200, 0, &[("f", "v")])]);
         let response = xread("k", 100, 0).execute(&server).await.unwrap();
-        assert!(matches!(response, RedisResponse::Array(_)));
+        assert!(matches!(response, RedisMessage::Array(_)));
     }
 
     #[tokio::test(flavor = "current_thread")]
@@ -268,13 +268,13 @@ mod tests {
         // XREAD is exclusive: entries with id == given id should NOT be returned
         let server = state_with_entries("k", vec![make_entry(100, 0, &[("f", "v")])]);
         let response = xread("k", 100, 0).execute(&server).await.unwrap();
-        let RedisResponse::Array(outer) = response else {
+        let RedisMessage::Array(outer) = response else {
             panic!("expected Array, got {response:?}");
         };
-        let RedisResponse::Array(key_result) = &outer[0] else {
+        let RedisMessage::Array(key_result) = &outer[0] else {
             panic!("expected inner Array");
         };
-        let RedisResponse::Array(entries) = &key_result[1] else {
+        let RedisMessage::Array(entries) = &key_result[1] else {
             panic!("expected entries Array");
         };
         assert!(entries.is_empty());
@@ -291,13 +291,13 @@ mod tests {
             ],
         );
         let response = xread("k", 100, 0).execute(&server).await.unwrap();
-        let RedisResponse::Array(outer) = response else {
+        let RedisMessage::Array(outer) = response else {
             panic!("expected Array");
         };
-        let RedisResponse::Array(key_result) = &outer[0] else {
+        let RedisMessage::Array(key_result) = &outer[0] else {
             panic!("expected inner Array");
         };
-        let RedisResponse::Array(entries) = &key_result[1] else {
+        let RedisMessage::Array(entries) = &key_result[1] else {
             panic!("expected entries Array");
         };
         // 100-0 excluded, 200-0 and 300-0 included
@@ -308,14 +308,14 @@ mod tests {
     async fn execute_missing_key_returns_empty_entries() {
         let server = Rc::new(RefCell::new(ServerState::default()));
         let response = xread("missing", 0, 0).execute(&server).await.unwrap();
-        let RedisResponse::Array(outer) = response else {
+        let RedisMessage::Array(outer) = response else {
             panic!("expected Array");
         };
-        let RedisResponse::Array(key_result) = &outer[0] else {
+        let RedisMessage::Array(key_result) = &outer[0] else {
             panic!("expected inner Array");
         };
-        assert_eq!(key_result[0], RedisResponse::Bulk("missing".to_string()));
-        let RedisResponse::Array(entries) = &key_result[1] else {
+        assert_eq!(key_result[0], RedisMessage::Bulk("missing".to_string()));
+        let RedisMessage::Array(entries) = &key_result[1] else {
             panic!("expected entries Array");
         };
         assert!(entries.is_empty());
@@ -332,37 +332,37 @@ mod tests {
             )],
         );
         let response = xread("mystream", 0, 0).execute(&server).await.unwrap();
-        let RedisResponse::Array(outer) = response else {
+        let RedisMessage::Array(outer) = response else {
             panic!("expected Array");
         };
-        let RedisResponse::Array(key_result) = &outer[0] else {
+        let RedisMessage::Array(key_result) = &outer[0] else {
             panic!("expected inner Array");
         };
 
         // First element is the stream key name
-        assert_eq!(key_result[0], RedisResponse::Bulk("mystream".to_string()));
+        assert_eq!(key_result[0], RedisMessage::Bulk("mystream".to_string()));
 
         // Second element is an array of entries
-        let RedisResponse::Array(entries) = &key_result[1] else {
+        let RedisMessage::Array(entries) = &key_result[1] else {
             panic!("expected entries Array");
         };
         assert_eq!(entries.len(), 1);
 
         // Each entry: [id_string, [field, value, ...]]
-        let RedisResponse::Array(entry) = &entries[0] else {
+        let RedisMessage::Array(entry) = &entries[0] else {
             panic!("expected entry Array");
         };
-        assert_eq!(entry[0], RedisResponse::Bulk("1526985054069-0".to_string()));
-        let RedisResponse::Array(fields) = &entry[1] else {
+        assert_eq!(entry[0], RedisMessage::Bulk("1526985054069-0".to_string()));
+        let RedisMessage::Array(fields) = &entry[1] else {
             panic!("expected fields Array");
         };
         assert_eq!(
             *fields,
             vec![
-                RedisResponse::Bulk("temperature".to_string()),
-                RedisResponse::Bulk("36".to_string()),
-                RedisResponse::Bulk("humidity".to_string()),
-                RedisResponse::Bulk("95".to_string()),
+                RedisMessage::Bulk("temperature".to_string()),
+                RedisMessage::Bulk("36".to_string()),
+                RedisMessage::Bulk("humidity".to_string()),
+                RedisMessage::Bulk("95".to_string()),
             ]
         );
     }
@@ -392,21 +392,21 @@ mod tests {
             block: None,
         };
         let response = cmd.execute(&server).await.unwrap();
-        let RedisResponse::Array(outer) = response else {
+        let RedisMessage::Array(outer) = response else {
             panic!("expected Array");
         };
         assert_eq!(outer.len(), 2);
 
         // First stream result
-        let RedisResponse::Array(r1) = &outer[0] else {
+        let RedisMessage::Array(r1) = &outer[0] else {
             panic!("expected Array for s1");
         };
-        assert_eq!(r1[0], RedisResponse::Bulk("s1".to_string()));
+        assert_eq!(r1[0], RedisMessage::Bulk("s1".to_string()));
 
         // Second stream result
-        let RedisResponse::Array(r2) = &outer[1] else {
+        let RedisMessage::Array(r2) = &outer[1] else {
             panic!("expected Array for s2");
         };
-        assert_eq!(r2[0], RedisResponse::Bulk("s2".to_string()));
+        assert_eq!(r2[0], RedisMessage::Bulk("s2".to_string()));
     }
 }

@@ -1,5 +1,5 @@
 use crate::current_time_ms;
-use crate::response::RedisResponse;
+use crate::message::RedisMessage;
 use crate::server::{EntryValue, ServerState};
 use anyhow::{Result, bail};
 
@@ -31,7 +31,7 @@ impl Set {
             expiry,
         })
     }
-    pub fn execute(self, state: &mut ServerState) -> RedisResponse {
+    pub fn execute(self, state: &mut ServerState) -> RedisMessage {
         state.values.insert(
             self.key.clone(),
             EntryValue {
@@ -39,7 +39,7 @@ impl Set {
                 expiry: self.expiry,
             },
         );
-        RedisResponse::String("OK".to_string())
+        RedisMessage::String("OK".to_string())
     }
 }
 
@@ -47,7 +47,7 @@ impl Set {
 mod tests {
     use super::Set;
     use crate::current_time_ms;
-    use crate::response::RedisResponse;
+    use crate::message::RedisMessage;
     use crate::server::ServerState;
 
     fn args(s: &[&str]) -> Vec<String> {
@@ -138,7 +138,7 @@ mod tests {
             expiry: None,
         };
         let response = cmd.execute(&mut state);
-        assert_eq!(response, RedisResponse::String("OK".to_string()));
+        assert_eq!(response, RedisMessage::String("OK".to_string()));
     }
 
     #[test]

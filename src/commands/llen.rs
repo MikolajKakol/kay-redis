@@ -1,4 +1,4 @@
-use crate::response::RedisResponse;
+use crate::message::RedisMessage;
 use crate::server::{ListKey, ServerState};
 use anyhow::{Result, bail};
 
@@ -15,20 +15,20 @@ impl LLen {
             key: ListKey(args[1].clone()),
         })
     }
-    pub fn execute(self, state: &ServerState) -> RedisResponse {
+    pub fn execute(self, state: &ServerState) -> RedisMessage {
         let len = state
             .list_values
             .get(&self.key)
             .map(|l| l.len())
             .unwrap_or(0);
-        RedisResponse::Integer(len)
+        RedisMessage::Integer(len)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::LLen;
-    use crate::response::RedisResponse;
+    use crate::message::RedisMessage;
     use crate::server::{ListKey, ServerState};
     use std::collections::VecDeque;
 
@@ -65,7 +65,7 @@ mod tests {
         let cmd = LLen {
             key: ListKey("mylist".to_string()),
         };
-        assert_eq!(cmd.execute(&state), RedisResponse::Integer(3));
+        assert_eq!(cmd.execute(&state), RedisMessage::Integer(3));
     }
 
     #[test]
@@ -74,7 +74,7 @@ mod tests {
         let cmd = LLen {
             key: ListKey("missing".to_string()),
         };
-        assert_eq!(cmd.execute(&state), RedisResponse::Integer(0));
+        assert_eq!(cmd.execute(&state), RedisMessage::Integer(0));
     }
 
     #[test]
@@ -83,6 +83,6 @@ mod tests {
         let cmd = LLen {
             key: ListKey("emptylist".to_string()),
         };
-        assert_eq!(cmd.execute(&state), RedisResponse::Integer(0));
+        assert_eq!(cmd.execute(&state), RedisMessage::Integer(0));
     }
 }

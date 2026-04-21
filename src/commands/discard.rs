@@ -1,4 +1,4 @@
-use crate::response::RedisResponse;
+use crate::message::RedisMessage;
 use crate::server::ClientState;
 use anyhow::Result;
 
@@ -9,13 +9,13 @@ impl Discard {
         Ok(Discard {})
     }
 
-    pub fn execute(self, state: &mut ClientState) -> RedisResponse {
+    pub fn execute(self, state: &mut ClientState) -> RedisMessage {
         match state.transaction {
             Some(_) => {
                 state.transaction = None;
-                RedisResponse::String("OK".to_string())
+                RedisMessage::String("OK".to_string())
             }
-            None =>  RedisResponse::Error("DISCARD without MULTI".to_string())
+            None =>  RedisMessage::Error("DISCARD without MULTI".to_string())
         }
     }
 }

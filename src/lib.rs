@@ -1,5 +1,5 @@
 mod commands;
-mod response;
+mod message;
 mod server;
 
 use anyhow::Result;
@@ -19,7 +19,7 @@ use server::ClientState;
 use server::ServerConfig;
 use server::ServerState;
 
-use crate::response::RedisResponse;
+use crate::message::RedisMessage;
 use crate::server::Role;
 
 pub(crate) fn current_time_ms() -> u64 {
@@ -99,7 +99,7 @@ async fn handle_client(mut stream: TcpStream, server: Rc<RefCell<ServerState>>) 
         let text = String::from_utf8_lossy(&buf[..n]);
         let response = match RedisCommand::parse(&text) {
             Ok(command) => command.execute(&server, &mut client_state).await?,
-            Err(err) => RedisResponse::Error(err.to_string()),
+            Err(err) => RedisMessage::Error(err.to_string()),
         };
         response.write(&mut stream).await?;
     }
@@ -112,7 +112,7 @@ async fn handle_master(mut stream: TcpStream, server: Rc<RefCell<ServerState>>) 
         stream.peer_addr()?
     );
     loop {
-        let reqest = RedisResponse::Array(vec![RedisResponse::Bulk("PING".to_string())]);
+        let reqest = RedisMessage::Array(vec![RedisMessage::Bulk("PING".to_string())]);
         reqest.write(&mut stream).await?;
 
         let mut buf = vec![0u8; 4096];

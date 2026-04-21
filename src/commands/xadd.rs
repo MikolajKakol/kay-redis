@@ -1,5 +1,5 @@
 use crate::current_time_ms;
-use crate::response::RedisResponse;
+use crate::message::RedisMessage;
 use crate::server::{ServerState, StreamEntry, StreamKey};
 use anyhow::{Result, bail};
 use itertools::Itertools;
@@ -53,9 +53,9 @@ impl XAdd {
         })
     }
 
-    pub fn execute(self, state: &mut ServerState) -> RedisResponse {
+    pub fn execute(self, state: &mut ServerState) -> RedisMessage {
         if let (Some(0), Some(0)) = (self.time, self.sequence) {
-            return RedisResponse::Error(
+            return RedisMessage::Error(
                 "The ID specified in XADD must be greater than 0-0".to_string(),
             );
         }
@@ -71,7 +71,7 @@ impl XAdd {
         if let (Some(time), Some(last_time)) = (self.time, last_time)
             && last_time > time
         {
-            return RedisResponse::Error(
+            return RedisMessage::Error(
                 "The ID specified in XADD is equal or smaller than the target stream top item"
                     .to_string(),
             );
@@ -83,7 +83,7 @@ impl XAdd {
             && self.time == last_time
             && last_seq >= sequence
         {
-            return RedisResponse::Error(
+            return RedisMessage::Error(
                 "The ID specified in XADD is equal or smaller than the target stream top item"
                     .to_string(),
             );
@@ -109,7 +109,7 @@ impl XAdd {
         }
 
         list.push(entry);
-        RedisResponse::Bulk(id_string)
+        RedisMessage::Bulk(id_string)
     }
 }
 

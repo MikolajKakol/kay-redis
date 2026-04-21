@@ -1,4 +1,4 @@
-use crate::response::RedisResponse;
+use crate::message::RedisMessage;
 use crate::server::{Block, ListKey, ServerState};
 use anyhow::{Result, bail};
 use std::cell::RefCell;
@@ -28,7 +28,7 @@ impl BLPop {
         })
     }
 
-    pub async fn execute(self, server: &Rc<RefCell<ServerState>>) -> Result<RedisResponse> {
+    pub async fn execute(self, server: &Rc<RefCell<ServerState>>) -> Result<RedisMessage> {
         loop {
             let popped = server
                 .borrow_mut()
@@ -37,9 +37,9 @@ impl BLPop {
                 .and_then(|list| list.pop_front());
 
             if let Some(value) = popped {
-                return Ok(RedisResponse::Array(vec![
-                    RedisResponse::Bulk(self.key.to_string()),
-                    RedisResponse::Bulk(value),
+                return Ok(RedisMessage::Array(vec![
+                    RedisMessage::Bulk(self.key.to_string()),
+                    RedisMessage::Bulk(value),
                 ]));
             }
 
@@ -57,7 +57,7 @@ impl BLPop {
             };
 
             if self.block.wait(notify.notified()).await.is_none() {
-                return Ok(RedisResponse::NullArray);
+                return Ok(RedisMessage::NullArray);
             }
         }
     }
@@ -66,7 +66,7 @@ impl BLPop {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::response::RedisResponse;
+    use crate::message::RedisMessage;
     use crate::server::{Block, ListKey, ServerState};
     use tokio::task::{LocalSet, spawn_local};
 
@@ -134,9 +134,9 @@ mod tests {
         let result = cmd.execute(&server).await.unwrap();
         assert_eq!(
             result,
-            RedisResponse::Array(vec![
-                RedisResponse::Bulk("k".to_string()),
-                RedisResponse::Bulk("a".to_string()),
+            RedisMessage::Array(vec![
+                RedisMessage::Bulk("k".to_string()),
+                RedisMessage::Bulk("a".to_string()),
             ])
         );
         // "b" must still be in the list
@@ -198,9 +198,9 @@ mod tests {
                 let result = cmd.execute(&server).await.unwrap();
                 assert_eq!(
                     result,
-                    RedisResponse::Array(vec![
-                        RedisResponse::Bulk("k".to_string()),
-                        RedisResponse::Bulk("item".to_string()),
+                    RedisMessage::Array(vec![
+                        RedisMessage::Bulk("k".to_string()),
+                        RedisMessage::Bulk("item".to_string()),
                     ])
                 );
             })
@@ -259,14 +259,14 @@ mod tests {
                 let result = cmd.execute(&server).await.unwrap();
                 assert_ne!(
                     result,
-                    RedisResponse::NullArray,
+                    RedisMessage::NullArray,
                     "timeout=0 must wait indefinitely, not expire and return NullArray"
                 );
                 assert_eq!(
                     result,
-                    RedisResponse::Array(vec![
-                        RedisResponse::Bulk("k".to_string()),
-                        RedisResponse::Bulk("item".to_string()),
+                    RedisMessage::Array(vec![
+                        RedisMessage::Bulk("k".to_string()),
+                        RedisMessage::Bulk("item".to_string()),
                     ])
                 );
             })
@@ -284,7 +284,7 @@ mod tests {
             block: Block::Finite(Duration::from_millis(50)),
         };
         let result = cmd.execute(&server).await.unwrap();
-        assert_eq!(result, RedisResponse::NullArray);
+        assert_eq!(result, RedisMessage::NullArray);
     }
 
     #[tokio::test(flavor = "current_thread")]
@@ -319,9 +319,9 @@ mod tests {
                 let result = cmd.execute(&server).await.unwrap();
                 assert_eq!(
                     result,
-                    RedisResponse::Array(vec![
-                        RedisResponse::Bulk("k".to_string()),
-                        RedisResponse::Bulk("item".to_string()),
+                    RedisMessage::Array(vec![
+                        RedisMessage::Bulk("k".to_string()),
+                        RedisMessage::Bulk("item".to_string()),
                     ])
                 );
             })
