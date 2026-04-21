@@ -22,14 +22,14 @@ pub(crate) fn current_time_ms() -> u64 {
         .as_millis() as u64
 }
 
-pub async fn run() -> Result<()> {
+pub async fn run(port: u16) -> Result<()> {
     let local = tokio::task::LocalSet::new();
-    local.run_until(looper()).await
+    local.run_until(looper(port)).await
 }
 
-async fn looper() -> Result<()> {
+async fn looper(port: u16) -> Result<()> {
     let server: Rc<RefCell<ServerState>> = Rc::new(RefCell::new(ServerState::default()));
-    let listener = TcpListener::bind("127.0.0.1:6379").await?;
+    let listener = TcpListener::bind(format!("127.0.0.1:{}", port)).await?;
     loop {
         let (stream, _) = listener.accept().await?;
         let state = Rc::clone(&server);
