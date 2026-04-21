@@ -16,11 +16,18 @@ use crate::commands::RedisCommand;
 
 #[derive(Default)]
 pub struct ServerState {
+    pub config: ServerConfig,
     pub values: HashMap<String, EntryValue>,
     pub list_values: HashMap<ListKey, VecDeque<String>>,
     pub list_waiters: HashMap<ListKey, Rc<Notify>>,
     pub stream_values: HashMap<StreamKey, Vec<StreamEntry>>,
     pub stream_waiters: HashMap<StreamKey, Rc<Notify>>,
+}
+
+#[derive(Default)]
+pub struct ServerConfig {
+    pub port: u16,
+    pub replicaof: Option<String>,
 }
 
 #[derive(Default)]

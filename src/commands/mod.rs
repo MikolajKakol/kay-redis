@@ -138,7 +138,7 @@ impl RedisCommand {
             RedisCommand::Ping(cmd) => Ok(cmd.execute()),
             RedisCommand::Echo(cmd) => Ok(cmd.execute()),
             RedisCommand::Type(cmd) => Ok(cmd.execute(&*server.borrow())),
-            RedisCommand::Info(cmd) => Ok(cmd.execute(client_state)),
+            RedisCommand::Info(cmd) => Ok(cmd.execute(&*server.borrow())),
             RedisCommand::Multi(multi) => Ok(multi.execute(client_state)),
             RedisCommand::Exec(cmd) => Ok(cmd.execute(server, client_state).await),
             RedisCommand::Discard(cmd) => Ok(cmd.execute(client_state)),
