@@ -26,7 +26,7 @@ impl Exec {
                 }
                 RedisResponse::Array(responses)
             }
-            None => RedisResponse::String("OK".to_string()),
+            None => RedisResponse::Error("EXEC without MULTI".to_string()),
         }
     }
 }
