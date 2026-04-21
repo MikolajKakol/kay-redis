@@ -28,6 +28,8 @@ pub struct ServerState {
 pub struct ServerConfig {
     pub port: u16,
     pub replicaof: Option<String>,
+    pub master_replid: String,
+    pub master_repl_offset: u64,
 }
 
 #[derive(Default)]

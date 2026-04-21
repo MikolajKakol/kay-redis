@@ -14,11 +14,21 @@ impl Info {
     }
 
     pub fn execute(self, state: &ServerState) -> RedisResponse {
-        let role = if state.config.replicaof.is_some() { "slave" } else { "master" };
-        RedisResponse::Bulk(format!("role:{}\n", role))
+        let role = if state.config.replicaof.is_some() {
+            "slave"
+        } else {
+            "master"
+        };
+        let master_replid = &state.config.master_replid;
+        let master_repl_offset = state.config.master_repl_offset;
+        RedisResponse::Bulk(format!(
+            "role:{role}\n\
+            master_replid:{master_replid}\n\
+            master_repl_offset:{master_repl_offset}\n\
+            "
+        ))
     }
 }
 
 #[cfg(test)]
-mod tests {
-}
+mod tests {}
