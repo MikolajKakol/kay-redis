@@ -1,4 +1,5 @@
 mod blpop;
+mod discard;
 mod echo;
 mod exec;
 mod get;
@@ -17,6 +18,7 @@ mod xrange;
 mod xread;
 
 use blpop::BLPop;
+use discard::Discard;
 use echo::Echo;
 use exec::Exec;
 use get::Get;
@@ -47,6 +49,7 @@ pub enum RedisCommand {
     Type(Type),
     Multi(Multi),
     Exec(Exec),
+    Discard(Discard),
     Set(Set),
     Get(Get),
     Incr(Incr),
@@ -63,30 +66,30 @@ pub enum RedisCommand {
 
 impl RedisCommand {
     fn is_transactional(&self) -> bool {
-        matches!(self, RedisCommand::Multi(_) | RedisCommand::Exec(_))
+        matches!(self, RedisCommand::Multi(_) | RedisCommand::Exec(_) | RedisCommand::Discard(_))
     }
 
-    fn is_read_only(&self) -> bool {
-        match self {
-            RedisCommand::Ping(_)
-            | RedisCommand::Echo(_)
-            | RedisCommand::Type(_)
-            | RedisCommand::Get(_)
-            | RedisCommand::LLen(_)
-            | RedisCommand::XRange(_)
-            | RedisCommand::XRead(_)
-            | RedisCommand::LRange(_) => true,
-            RedisCommand::Multi(_)
-            | RedisCommand::Exec(_)
-            | RedisCommand::Set(_)
-            | RedisCommand::Incr(_)
-            | RedisCommand::RPush(_)
-            | RedisCommand::LPush(_)
-            | RedisCommand::LPop(_)
-            | RedisCommand::BLPop(_)
-            | RedisCommand::XAdd(_) => false,
-        }
-    }
+    // fn is_read_only(&self) -> bool {
+    //     match self {
+    //         RedisCommand::Ping(_)
+    //         | RedisCommand::Echo(_)
+    //         | RedisCommand::Type(_)
+    //         | RedisCommand::Get(_)
+    //         | RedisCommand::LLen(_)
+    //         | RedisCommand::XRange(_)
+    //         | RedisCommand::XRead(_)
+    //         | RedisCommand::LRange(_) => true,
+    //         RedisCommand::Multi(_)
+    //         | RedisCommand::Exec(_)
+    //         | RedisCommand::Set(_)
+    //         | RedisCommand::Incr(_)
+    //         | RedisCommand::RPush(_)
+    //         | RedisCommand::LPush(_)
+    //         | RedisCommand::LPop(_)
+    //         | RedisCommand::BLPop(_)
+    //         | RedisCommand::XAdd(_) => false,
+    //     }
+    // }
 
     pub fn parse(text: &str) -> Result<Self> {
         let args = parse_resp_args(text);
@@ -99,6 +102,7 @@ impl RedisCommand {
             "TYPE" => Ok(RedisCommand::Type(Type::parse(&args)?)),
             "MULTI" => Ok(RedisCommand::Multi(Multi::parse(&args)?)),
             "EXEC" => Ok(RedisCommand::Exec(Exec::parse(&args)?)),
+            "DISCARD" => Ok(RedisCommand::Discard(Discard::parse(&args)?)),
             "SET" => Ok(RedisCommand::Set(Set::parse(&args)?)),
             "GET" => Ok(RedisCommand::Get(Get::parse(&args)?)),
             "RPUSH" => Ok(RedisCommand::RPush(RPush::parse(&args)?)),
@@ -132,6 +136,7 @@ impl RedisCommand {
             RedisCommand::Type(cmd) => Ok(cmd.execute(&*server.borrow())),
             RedisCommand::Multi(multi) => Ok(multi.execute(client_state)),
             RedisCommand::Exec(cmd) => Ok(cmd.execute(server, client_state).await),
+            RedisCommand::Discard(cmd) => Ok(cmd.execute(client_state)),
             RedisCommand::Set(cmd) => Ok(cmd.execute(&mut *server.borrow_mut())),
             RedisCommand::Incr(cmd) => Ok(cmd.execute(&mut *server.borrow_mut())),
             RedisCommand::Get(cmd) => Ok(cmd.execute(&*server.borrow())),
