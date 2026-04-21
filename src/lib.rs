@@ -19,6 +19,8 @@ use server::ClientState;
 use server::ServerConfig;
 use server::ServerState;
 
+use crate::commands::Ping;
+use crate::commands::ReplConf;
 use crate::message::RedisMessage;
 use crate::server::Role;
 
@@ -90,15 +92,11 @@ async fn handle_client(mut stream: TcpStream, server: Rc<RefCell<ServerState>>) 
     );
     let mut client_state = ClientState::default();
     loop {
-        let mut buf = vec![0u8; 4096];
-        let n = stream.read(&mut buf).await?;
-        if n == 0 {
-            println!("Connection closed");
-            break;
-        }
-        let text = String::from_utf8_lossy(&buf[..n]);
-        let response = match RedisCommand::parse(&text) {
-            Ok(command) => command.execute(&server, &mut client_state).await?,
+        let response = match RedisCommand::read(&mut stream).await {
+            Ok(command) => match command {
+                Some(command) => command.execute(&server, &mut client_state).await?,
+                None => break,
+            },
             Err(err) => RedisMessage::Error(err.to_string()),
         };
         response.write(&mut stream).await?;
@@ -111,21 +109,32 @@ async fn handle_master(mut stream: TcpStream, server: Rc<RefCell<ServerState>>) 
         "Connection established with master: {}",
         stream.peer_addr()?
     );
-    loop {
-        let reqest = RedisMessage::Array(vec![RedisMessage::Bulk("PING".to_string())]);
-        reqest.write(&mut stream).await?;
+    Ping.to_message().write(&mut stream).await?;
+    dbg!(read_response(&mut stream).await?);
 
-        let mut buf = vec![0u8; 4096];
-        let n = stream.read(&mut buf).await?;
-        if n == 0 {
-            println!("Connection closed");
-            break;
-        }
-        let text = String::from_utf8_lossy(&buf[..n]);
-        dbg!(text);
-        break;
-    }
+    ReplConf::new("listening-port".to_string(), server.borrow().config.addr.port().to_string())
+        .to_message()
+        .write(&mut stream)
+        .await?;
+    dbg!(read_response(&mut stream).await?);
+
+    ReplConf::new("capa".to_string(), "psync2".to_string())
+        .to_message()
+        .write(&mut stream)
+        .await?;
+    dbg!(read_response(&mut stream).await?);
+
     Ok(())
+}
+
+async fn read_response(stream: &mut TcpStream) -> Result<String> {
+    let mut buf = vec![0u8; 4096];
+    let n = stream.read(&mut buf).await?;
+    if n == 0 {
+        anyhow::bail!("Connection closed");
+    }
+    let text = String::from_utf8_lossy(&buf[..n]);
+    Ok(text.into_owned())
 }
 
 #[derive(Parser, Debug)]

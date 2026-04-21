@@ -1,0 +1,40 @@
+use crate::message::RedisMessage;
+use anyhow::Result;
+
+pub struct ReplConf {
+    key: String,
+    value: String,
+}
+
+impl ReplConf {
+    pub fn new(key: String, value: String) -> Self {
+        Self { key, value }
+    }
+    
+    pub fn parse(args: &[String]) -> Result<Self> {
+        if args.len() < 3 {
+            return Err(anyhow::anyhow!("REPLCONF requires exactly 2 arguments"));
+        }
+
+        Ok(ReplConf {
+            key: args[1].clone(),
+            value: args[2].clone(),
+        })
+    }
+
+    pub fn to_message(self) -> RedisMessage {
+        RedisMessage::Array(vec![
+            RedisMessage::Bulk("REPLCONF".to_string()),
+            RedisMessage::Bulk(self.key),
+            RedisMessage::Bulk(self.value),
+        ])
+    }
+
+    pub fn execute(&self) -> RedisMessage {
+        RedisMessage::String("OK".to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+}

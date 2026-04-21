@@ -7,6 +7,11 @@ impl Ping {
     pub fn parse(_args: &[String]) -> Result<Self> {
         Ok(Ping)
     }
+
+    pub fn to_message(self) -> RedisMessage {
+        RedisMessage::Array(vec![RedisMessage::Bulk("PING".to_string())])
+    }
+
     pub fn execute(&self) -> RedisMessage {
         RedisMessage::String("PONG".to_string())
     }

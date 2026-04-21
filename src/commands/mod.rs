@@ -11,6 +11,7 @@ mod lpush;
 mod lrange;
 mod multi;
 mod ping;
+mod replconf;
 mod rpush;
 mod set;
 mod type_;
@@ -30,9 +31,12 @@ use lpop::LPop;
 use lpush::LPush;
 use lrange::LRange;
 use multi::Multi;
-use ping::Ping;
+pub use ping::Ping;
+pub use replconf::ReplConf;
 use rpush::RPush;
 use set::Set;
+use tokio::io::AsyncReadExt;
+use tokio::net::TcpStream;
 use type_::Type;
 use xadd::XAdd;
 use xrange::XRange;
@@ -49,6 +53,7 @@ pub enum RedisCommand {
     Ping(Ping),
     Echo(Echo),
     Info(Info),
+    ReplConf(ReplConf),    
     Type(Type),
     Multi(Multi),
     Exec(Exec),
@@ -68,31 +73,22 @@ pub enum RedisCommand {
 }
 
 impl RedisCommand {
+    
+    pub async fn read(stream: &mut TcpStream) -> Result<Option<Self>> {
+        let mut buf = vec![0u8; 4096];
+        let n = stream.read(&mut buf).await?;
+        if n == 0 {
+            println!("Read empty buffer");
+            return Ok(None);
+        }
+        let text = String::from_utf8_lossy(&buf[..n]);
+        RedisCommand::parse(&text).map(Option::Some)
+    }
+    
+    
     fn is_transactional(&self) -> bool {
         matches!(self, RedisCommand::Multi(_) | RedisCommand::Exec(_) | RedisCommand::Discard(_))
     }
-
-    // fn is_read_only(&self) -> bool {
-    //     match self {
-    //         RedisCommand::Ping(_)
-    //         | RedisCommand::Echo(_)
-    //         | RedisCommand::Type(_)
-    //         | RedisCommand::Get(_)
-    //         | RedisCommand::LLen(_)
-    //         | RedisCommand::XRange(_)
-    //         | RedisCommand::XRead(_)
-    //         | RedisCommand::LRange(_) => true,
-    //         RedisCommand::Multi(_)
-    //         | RedisCommand::Exec(_)
-    //         | RedisCommand::Set(_)
-    //         | RedisCommand::Incr(_)
-    //         | RedisCommand::RPush(_)
-    //         | RedisCommand::LPush(_)
-    //         | RedisCommand::LPop(_)
-    //         | RedisCommand::BLPop(_)
-    //         | RedisCommand::XAdd(_) => false,
-    //     }
-    // }
 
     pub fn parse(text: &str) -> Result<Self> {
         let args = parse_resp_args(text);
@@ -104,6 +100,7 @@ impl RedisCommand {
             "ECHO" => Ok(RedisCommand::Echo(Echo::parse(&args)?)),
             "TYPE" => Ok(RedisCommand::Type(Type::parse(&args)?)),
             "INFO" => Ok(RedisCommand::Info(Info::parse(&args)?)),
+            "REPLCONF" => Ok(RedisCommand::ReplConf(ReplConf::parse(&args)?)),
             "MULTI" => Ok(RedisCommand::Multi(Multi::parse(&args)?)),
             "EXEC" => Ok(RedisCommand::Exec(Exec::parse(&args)?)),
             "DISCARD" => Ok(RedisCommand::Discard(Discard::parse(&args)?)),
@@ -139,6 +136,7 @@ impl RedisCommand {
             RedisCommand::Echo(cmd) => Ok(cmd.execute()),
             RedisCommand::Type(cmd) => Ok(cmd.execute(&*server.borrow())),
             RedisCommand::Info(cmd) => Ok(cmd.execute(&*server.borrow())),
+            RedisCommand::ReplConf(cmd) => Ok(cmd.execute()),
             RedisCommand::Multi(multi) => Ok(multi.execute(client_state)),
             RedisCommand::Exec(cmd) => Ok(cmd.execute(server, client_state).await),
             RedisCommand::Discard(cmd) => Ok(cmd.execute(client_state)),

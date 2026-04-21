@@ -32,7 +32,6 @@ impl RedisMessage {
         }
     }
 
-
     pub async fn write(self, stream: &mut TcpStream) -> Result<()> {
         stream.write_all(&self.to_bytes()).await?;
         Ok(())
@@ -44,4 +43,3 @@ impl FromIterator<RedisMessage> for RedisMessage {
         RedisMessage::Array(iter.into_iter().collect())
     }
 }
-
