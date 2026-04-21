@@ -13,6 +13,7 @@ use tokio::task::spawn_local;
 use commands::RedisCommand;
 use response::write_response;
 use server::ServerState;
+use server::ClientState;
 
 pub(crate) fn current_time_ms() -> u64 {
     std::time::SystemTime::now()
@@ -43,6 +44,7 @@ async fn looper() -> Result<()> {
 
 async fn handle_client(mut stream: TcpStream, server: Rc<RefCell<ServerState>>) -> Result<()> {
     println!("Connection established: {}", stream.peer_addr()?);
+    let mut client_state = ClientState::default();
     loop {
         let mut buf = vec![0u8; 4096];
         let n = stream.read(&mut buf).await?;
@@ -52,7 +54,7 @@ async fn handle_client(mut stream: TcpStream, server: Rc<RefCell<ServerState>>) 
         }
         let text = String::from_utf8_lossy(&buf[..n]);
         let response = match RedisCommand::parse(&text) {
-            Ok(command) => command.execute(&server).await?,
+            Ok(command) => command.execute(&server, &mut client_state).await?,
             Err(err) => response::RedisResponse::Error(err.to_string()),
         };
         write_response(&mut stream, response).await?;

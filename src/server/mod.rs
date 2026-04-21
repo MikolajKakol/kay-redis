@@ -21,5 +21,9 @@ pub struct ServerState {
     pub list_waiters: HashMap<ListKey, Rc<Notify>>,
     pub stream_values: HashMap<StreamKey, Vec<StreamEntry>>,
     pub stream_waiters: HashMap<StreamKey, Rc<Notify>>,
+}
+
+#[derive(Default)]
+pub struct ClientState {
     pub transaction: Option<Vec<RedisCommand>>,
 }

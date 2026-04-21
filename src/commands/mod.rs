@@ -39,7 +39,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use crate::response::RedisResponse;
-use crate::server::ServerState;
+use crate::server::{ClientState, ServerState};
 
 pub enum RedisCommand {
     Ping(Ping),
@@ -115,9 +115,13 @@ impl RedisCommand {
         }
     }
 
-    pub async fn execute(self, server: &Rc<RefCell<ServerState>>) -> Result<RedisResponse> {
-        if !self.is_transactional() && !self.is_read_only()
-            && let Some(transaction) = &mut (&mut *server.borrow_mut()).transaction
+    pub async fn execute(
+        self,
+        server: &Rc<RefCell<ServerState>>,
+        client_state: &mut ClientState,
+    ) -> Result<RedisResponse> {
+        if !self.is_transactional()
+            && let Some(transaction) = &mut client_state.transaction
         {
             transaction.push(self);
             return Ok(RedisResponse::String("QUEUED".to_string()));
@@ -126,8 +130,8 @@ impl RedisCommand {
             RedisCommand::Ping(cmd) => Ok(cmd.execute()),
             RedisCommand::Echo(cmd) => Ok(cmd.execute()),
             RedisCommand::Type(cmd) => Ok(cmd.execute(&*server.borrow())),
-            RedisCommand::Multi(multi) => Ok(multi.execute(&mut *server.borrow_mut())),
-            RedisCommand::Exec(cmd) => Ok(cmd.execute(server).await),
+            RedisCommand::Multi(multi) => Ok(multi.execute(client_state)),
+            RedisCommand::Exec(cmd) => Ok(cmd.execute(server, client_state).await),
             RedisCommand::Set(cmd) => Ok(cmd.execute(&mut *server.borrow_mut())),
             RedisCommand::Incr(cmd) => Ok(cmd.execute(&mut *server.borrow_mut())),
             RedisCommand::Get(cmd) => Ok(cmd.execute(&*server.borrow())),

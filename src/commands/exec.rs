@@ -2,7 +2,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use crate::response::RedisResponse;
-use crate::server::ServerState;
+use crate::server::{ClientState, ServerState};
 use anyhow::Result;
 use async_recursion::async_recursion;
 
@@ -14,13 +14,17 @@ impl Exec {
     }
 
     #[async_recursion(?Send)]
-    pub async fn execute(self, state: &Rc<RefCell<ServerState>>) -> RedisResponse {
-        let transaction = state.borrow_mut().transaction.take();
+    pub async fn execute(
+        self,
+        state: &Rc<RefCell<ServerState>>,
+        client_state: &mut ClientState,
+    ) -> RedisResponse {
+        let transaction = client_state.transaction.take();
         match transaction {
             Some(transactions) => {
                 let mut responses = Vec::new();
                 for cmd in transactions {
-                    let response = cmd.execute(state).await;
+                    let response = cmd.execute(state, client_state).await;
                     // TODO handle errors
                     responses.push(response.unwrap());
                 }

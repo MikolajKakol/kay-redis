@@ -1,5 +1,5 @@
 use crate::response::RedisResponse;
-use crate::server::ServerState;
+use crate::server::ClientState;
 use anyhow::Result;
 
 pub struct Multi {}
@@ -9,7 +9,7 @@ impl Multi {
         Ok(Multi {})
     }
 
-    pub fn execute(self, state: &mut ServerState) -> RedisResponse {
+    pub fn execute(self, state: &mut ClientState) -> RedisResponse {
         state.transaction = Some(vec![]);
         RedisResponse::String("OK".to_string())
     }
