@@ -12,6 +12,8 @@ use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
 use tokio::sync::Notify;
 
+use crate::commands::RedisCommand;
+
 #[derive(Default)]
 pub struct ServerState {
     pub values: HashMap<String, EntryValue>,
@@ -19,4 +21,5 @@ pub struct ServerState {
     pub list_waiters: HashMap<ListKey, Rc<Notify>>,
     pub stream_values: HashMap<StreamKey, Vec<StreamEntry>>,
     pub stream_waiters: HashMap<StreamKey, Rc<Notify>>,
+    pub transaction: Option<Vec<RedisCommand>>,
 }

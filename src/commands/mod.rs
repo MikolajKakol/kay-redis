@@ -6,6 +6,7 @@ mod llen;
 mod lpop;
 mod lpush;
 mod lrange;
+mod multi;
 mod ping;
 mod rpush;
 mod set;
@@ -22,6 +23,7 @@ use llen::LLen;
 use lpop::LPop;
 use lpush::LPush;
 use lrange::LRange;
+use multi::Multi;
 use ping::Ping;
 use rpush::RPush;
 use set::Set;
@@ -41,8 +43,10 @@ pub enum RedisCommand {
     Ping(Ping),
     Echo(Echo),
     Type(Type),
+    Multi(Multi),
     Set(Set),
     Get(Get),
+    Incr(Incr),
     RPush(RPush),
     LPush(LPush),
     LRange(LRange),
@@ -52,7 +56,6 @@ pub enum RedisCommand {
     XAdd(XAdd),
     XRange(XRange),
     XRead(XRead),
-    Incr(Incr),
 }
 
 impl RedisCommand {
@@ -65,6 +68,7 @@ impl RedisCommand {
             "PING" => Ok(RedisCommand::Ping(Ping::parse(&args)?)),
             "ECHO" => Ok(RedisCommand::Echo(Echo::parse(&args)?)),
             "TYPE" => Ok(RedisCommand::Type(Type::parse(&args)?)),
+            "MULTI" => Ok(RedisCommand::Multi(Multi::parse(&args)?)),
             "SET" => Ok(RedisCommand::Set(Set::parse(&args)?)),
             "GET" => Ok(RedisCommand::Get(Get::parse(&args)?)),
             "RPUSH" => Ok(RedisCommand::RPush(RPush::parse(&args)?)),
@@ -82,10 +86,15 @@ impl RedisCommand {
     }
 
     pub async fn execute(self, server: &Rc<RefCell<ServerState>>) -> Result<RedisResponse> {
+        if let Some(transaction) = &mut (&mut *server.borrow_mut()).transaction {
+            transaction.push(self);
+            return Ok(RedisResponse::String("QUEUED".to_string()));
+        }
         match self {
             RedisCommand::Ping(cmd) => Ok(cmd.execute()),
             RedisCommand::Echo(cmd) => Ok(cmd.execute()),
             RedisCommand::Type(cmd) => Ok(cmd.execute(&*server.borrow())),
+            RedisCommand::Multi(multi) => Ok(multi.execute(&mut *server.borrow_mut())),
             RedisCommand::Set(cmd) => Ok(cmd.execute(&mut *server.borrow_mut())),
             RedisCommand::Incr(cmd) => Ok(cmd.execute(&mut *server.borrow_mut())),
             RedisCommand::Get(cmd) => Ok(cmd.execute(&*server.borrow())),
