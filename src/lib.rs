@@ -2,7 +2,7 @@ mod commands;
 mod message;
 mod server;
 
-use anyhow::{Result, bail};
+use anyhow::Result;
 use clap::Parser;
 use std::cell::RefCell;
 use std::net::IpAddr;
@@ -18,6 +18,7 @@ use server::ClientState;
 use server::ServerConfig;
 use server::ServerState;
 
+use crate::commands::PSync;
 use crate::commands::Ping;
 use crate::commands::ReplConf;
 use crate::message::{ReadResult, RedisMessage};
@@ -111,29 +112,26 @@ async fn handle_master(mut stream: TcpStream, server: Rc<RefCell<ServerState>>) 
         stream.peer_addr()?
     );
     Ping.to_message().write(&mut stream).await?;
-    match RedisMessage::read(&mut stream).await? {
-        ReadResult::Message(msg) => println!("{msg}"),
-        ReadResult::Closed => bail!("master closed connection during handshake (expected PONG)"),
-    }
+    println!("{}", RedisMessage::read(&mut stream).await?.or_panic());
 
     let port = server.borrow().config.addr.port().to_string();
     ReplConf::new("listening-port", port)
         .to_message()
         .write(&mut stream)
         .await?;
-    match RedisMessage::read(&mut stream).await? {
-        ReadResult::Message(msg) => println!("{msg}"),
-        ReadResult::Closed => bail!("master closed connection during handshake (expected OK)"),
-    }
+    println!("{}", RedisMessage::read(&mut stream).await?.or_panic());
 
     ReplConf::new("capa", "psync2")
         .to_message()
         .write(&mut stream)
         .await?;
-    match RedisMessage::read(&mut stream).await? {
-        ReadResult::Message(msg) => println!("{msg}"),
-        ReadResult::Closed => bail!("master closed connection during handshake (expected OK)"),
-    }
+    println!("{}", RedisMessage::read(&mut stream).await?.or_panic());
+    
+    PSync::new("?", -1)
+        .to_message()
+        .write(&mut stream)
+        .await?;
+    println!("{}", RedisMessage::read(&mut stream).await?.or_panic());
 
     Ok(())
 }

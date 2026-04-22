@@ -26,6 +26,15 @@ pub enum ReadResult {
     Closed,
 }
 
+impl ReadResult {
+    pub fn or_panic(self) -> RedisMessage {
+        match self {
+            ReadResult::Message(msg) => msg,
+            ReadResult::Closed => panic!("closed"),
+        }
+    }
+}
+
 impl RedisMessage {
     pub async fn read(stream: &mut TcpStream) -> Result<ReadResult> {
         let mut buf = vec![0u8; 4096];

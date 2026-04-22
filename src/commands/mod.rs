@@ -11,6 +11,7 @@ mod lpush;
 mod lrange;
 mod multi;
 mod ping;
+mod psync;
 mod replconf;
 mod rpush;
 mod set;
@@ -32,6 +33,7 @@ use lpush::LPush;
 use lrange::LRange;
 use multi::Multi;
 pub use ping::Ping;
+pub use psync::PSync;
 pub use replconf::ReplConf;
 use rpush::RPush;
 use set::Set;
@@ -53,6 +55,7 @@ pub enum RedisCommand {
     Echo(Echo),
     Info(Info),
     ReplConf(ReplConf),
+    PSync(PSync),    
     Type(Type),
     Multi(Multi),
     Exec(Exec),
@@ -99,6 +102,7 @@ impl RedisCommand {
             "TYPE" => Ok(RedisCommand::Type(Type::parse(&args)?)),
             "INFO" => Ok(RedisCommand::Info(Info::parse(&args)?)),
             "REPLCONF" => Ok(RedisCommand::ReplConf(ReplConf::parse(&args)?)),
+            "PSYNC" => Ok(RedisCommand::PSync(PSync::parse(&args)?)),
             "MULTI" => Ok(RedisCommand::Multi(Multi::parse(&args)?)),
             "EXEC" => Ok(RedisCommand::Exec(Exec::parse(&args)?)),
             "DISCARD" => Ok(RedisCommand::Discard(Discard::parse(&args)?)),
@@ -135,6 +139,7 @@ impl RedisCommand {
             RedisCommand::Type(cmd) => Ok(cmd.execute(&*server.borrow())),
             RedisCommand::Info(cmd) => Ok(cmd.execute(&*server.borrow())),
             RedisCommand::ReplConf(cmd) => Ok(cmd.execute()),
+            RedisCommand::PSync(cmd) => Ok(cmd.execute(&*server.borrow())),
             RedisCommand::Multi(multi) => Ok(multi.execute(client_state)),
             RedisCommand::Exec(cmd) => Ok(cmd.execute(server, client_state).await),
             RedisCommand::Discard(cmd) => Ok(cmd.execute(client_state)),
