@@ -3,13 +3,13 @@ use crate::server::{Role, ServerState};
 use anyhow::Result;
 
 pub struct Info {
-    section: Option<String>,
+    _section: Option<String>,
 }
 
 impl Info {
     pub fn parse(args: &[String]) -> Result<Self> {
         Ok(Info {
-            section: args.get(0).cloned(),
+            _section: args.get(0).cloned(),
         })
     }
 

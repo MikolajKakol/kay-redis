@@ -7,8 +7,8 @@ pub struct ReplConf {
 }
 
 impl ReplConf {
-    pub fn new(key: String, value: String) -> Self {
-        Self { key, value }
+    pub fn new(key: impl Into<String>, value: impl Into<String>) -> Self {
+        Self { key: key.into(), value: value.into() }
     }
     
     pub fn parse(args: &[String]) -> Result<Self> {

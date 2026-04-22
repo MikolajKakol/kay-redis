@@ -2,14 +2,13 @@ mod commands;
 mod message;
 mod server;
 
-use anyhow::Result;
+use anyhow::{Result, bail};
 use clap::Parser;
 use std::cell::RefCell;
 use std::net::IpAddr;
 use std::net::Ipv4Addr;
 use std::net::SocketAddr;
 use std::rc::Rc;
-use tokio::io::AsyncReadExt;
 use tokio::net::TcpListener;
 use tokio::net::TcpStream;
 use tokio::task::spawn_local;
@@ -21,7 +20,7 @@ use server::ServerState;
 
 use crate::commands::Ping;
 use crate::commands::ReplConf;
-use crate::message::RedisMessage;
+use crate::message::{ReadResult, RedisMessage};
 use crate::server::Role;
 
 pub(crate) fn current_time_ms() -> u64 {
@@ -92,14 +91,14 @@ async fn handle_client(mut stream: TcpStream, server: Rc<RefCell<ServerState>>) 
     );
     let mut client_state = ClientState::default();
     loop {
-        let response = match RedisCommand::read(&mut stream).await {
-            Ok(command) => match command {
-                Some(command) => command.execute(&server, &mut client_state).await?,
-                None => break,
-            },
-            Err(err) => RedisMessage::Error(err.to_string()),
-        };
-        response.write(&mut stream).await?;
+        match RedisMessage::read(&mut stream).await? {
+            ReadResult::Message(msg) => {
+                let command = RedisCommand::parse(msg)?;
+                let response = command.execute(&server, &mut client_state).await?;
+                response.write(&mut stream).await?;
+            }
+            ReadResult::Closed => break,
+        }
     }
     Ok(())
 }
@@ -110,31 +109,31 @@ async fn handle_master(mut stream: TcpStream, server: Rc<RefCell<ServerState>>) 
         stream.peer_addr()?
     );
     Ping.to_message().write(&mut stream).await?;
-    dbg!(read_response(&mut stream).await?);
+    match RedisMessage::read(&mut stream).await? {
+        ReadResult::Message(msg) => println!("{msg}"),
+        ReadResult::Closed => bail!("master closed connection during handshake (expected PONG)"),
+    }
 
-    ReplConf::new("listening-port".to_string(), server.borrow().config.addr.port().to_string())
+    let port = server.borrow().config.addr.port().to_string();
+    ReplConf::new("listening-port", port)
         .to_message()
         .write(&mut stream)
         .await?;
-    dbg!(read_response(&mut stream).await?);
+    match RedisMessage::read(&mut stream).await? {
+        ReadResult::Message(msg) => println!("{msg}"),
+        ReadResult::Closed => bail!("master closed connection during handshake (expected OK)"),
+    }
 
-    ReplConf::new("capa".to_string(), "psync2".to_string())
+    ReplConf::new("capa", "psync2")
         .to_message()
         .write(&mut stream)
         .await?;
-    dbg!(read_response(&mut stream).await?);
+    match RedisMessage::read(&mut stream).await? {
+        ReadResult::Message(msg) => println!("{msg}"),
+        ReadResult::Closed => bail!("master closed connection during handshake (expected OK)"),
+    }
 
     Ok(())
-}
-
-async fn read_response(stream: &mut TcpStream) -> Result<String> {
-    let mut buf = vec![0u8; 4096];
-    let n = stream.read(&mut buf).await?;
-    if n == 0 {
-        anyhow::bail!("Connection closed");
-    }
-    let text = String::from_utf8_lossy(&buf[..n]);
-    Ok(text.into_owned())
 }
 
 #[derive(Parser, Debug)]

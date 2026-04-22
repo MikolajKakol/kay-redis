@@ -35,8 +35,7 @@ pub use ping::Ping;
 pub use replconf::ReplConf;
 use rpush::RPush;
 use set::Set;
-use tokio::io::AsyncReadExt;
-use tokio::net::TcpStream;
+
 use type_::Type;
 use xadd::XAdd;
 use xrange::XRange;
@@ -53,7 +52,7 @@ pub enum RedisCommand {
     Ping(Ping),
     Echo(Echo),
     Info(Info),
-    ReplConf(ReplConf),    
+    ReplConf(ReplConf),
     Type(Type),
     Multi(Multi),
     Exec(Exec),
@@ -73,25 +72,24 @@ pub enum RedisCommand {
 }
 
 impl RedisCommand {
-    
-    pub async fn read(stream: &mut TcpStream) -> Result<Option<Self>> {
-        let mut buf = vec![0u8; 4096];
-        let n = stream.read(&mut buf).await?;
-        if n == 0 {
-            println!("Read empty buffer");
-            return Ok(None);
-        }
-        let text = String::from_utf8_lossy(&buf[..n]);
-        RedisCommand::parse(&text).map(Option::Some)
-    }
-    
-    
     fn is_transactional(&self) -> bool {
-        matches!(self, RedisCommand::Multi(_) | RedisCommand::Exec(_) | RedisCommand::Discard(_))
+        matches!(
+            self,
+            RedisCommand::Multi(_) | RedisCommand::Exec(_) | RedisCommand::Discard(_)
+        )
     }
 
-    pub fn parse(text: &str) -> Result<Self> {
-        let args = parse_resp_args(text);
+    pub fn parse(msg: RedisMessage) -> Result<Self> {
+        let args = match msg {
+            RedisMessage::Array(items) => items
+                .into_iter()
+                .map(|item| match item {
+                    RedisMessage::Bulk(s) | RedisMessage::String(s) => Ok(s),
+                    other => bail!("expected bulk string in command array, got {:?}", other),
+                })
+                .collect::<Result<Vec<String>>>()?,
+            other => bail!("expected array command, got {:?}", other),
+        };
         if args.is_empty() {
             bail!("Empty command");
         }
@@ -153,111 +151,5 @@ impl RedisCommand {
             RedisCommand::XRange(cmd) => Ok(cmd.execute(&*server.borrow())),
             RedisCommand::XRead(cmd) => cmd.execute(server).await,
         }
-    }
-}
-
-fn is_resp_metadata(line: &str) -> bool {
-    let mut chars = line.chars();
-    matches!(chars.next(), Some('*') | Some('$'))
-        && chars.next().map_or(false, |c| c.is_ascii_digit())
-}
-
-fn parse_resp_args(text: &str) -> Vec<String> {
-    text.lines()
-        .filter(|line| !line.is_empty() && !is_resp_metadata(line))
-        .map(|s| s.trim_end_matches('\r').to_string())
-        .collect()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::parse_resp_args;
-
-    #[test]
-    fn empty_input_returns_empty_vec() {
-        assert_eq!(parse_resp_args(""), Vec::<String>::new());
-    }
-
-    #[test]
-    fn only_metadata_lines_returns_empty_vec() {
-        // All lines are RESP array-count (*) or bulk-string-length ($) lines
-        let input = "*1\r\n$4\r\n";
-        assert_eq!(parse_resp_args(input), Vec::<String>::new());
-    }
-
-    #[test]
-    fn parses_ping_command() {
-        let input = "*1\r\n$4\r\nPING\r\n";
-        assert_eq!(parse_resp_args(input), vec!["PING"]);
-    }
-
-    #[test]
-    fn parses_set_command_with_multiple_args() {
-        let input = "*3\r\n$3\r\nSET\r\n$3\r\nkey\r\n$5\r\nvalue\r\n";
-        assert_eq!(parse_resp_args(input), vec!["SET", "key", "value"]);
-    }
-
-    #[test]
-    fn strips_trailing_carriage_return_from_each_arg() {
-        // Lines ending with \r\n: the \r must be removed from each extracted arg
-        let input = "ECHO\r\nhello\r\n";
-        assert_eq!(parse_resp_args(input), vec!["ECHO", "hello"]);
-    }
-
-    #[test]
-    fn handles_lf_only_line_endings() {
-        let input = "*2\n$4\nECHO\n$5\nhello\n";
-        assert_eq!(parse_resp_args(input), vec!["ECHO", "hello"]);
-    }
-
-    #[test]
-    fn filters_standalone_empty_lines() {
-        let input = "\nPING\n\n";
-        assert_eq!(parse_resp_args(input), vec!["PING"]);
-    }
-
-    #[test]
-    fn filters_resp_array_count_lines() {
-        // *N lines (N is a digit) are RESP metadata and must be dropped
-        let input = "*3\nSET\nfoo\nbar\n";
-        assert_eq!(parse_resp_args(input), vec!["SET", "foo", "bar"]);
-    }
-
-    #[test]
-    fn filters_resp_bulk_string_length_lines() {
-        // $N lines (N is a digit) are RESP metadata and must be dropped
-        let input = "$3\nSET\n$3\nfoo\n$3\nbar\n";
-        assert_eq!(parse_resp_args(input), vec!["SET", "foo", "bar"]);
-    }
-
-    #[test]
-    fn bare_asterisk_arg_is_preserved() {
-        // XADD uses a bare `*` to request an auto-generated entry ID; it must NOT be filtered
-        let input =
-            "*5\r\n$4\r\nXADD\r\n$10\r\nstream_key\r\n$1\r\n*\r\n$3\r\nfoo\r\n$3\r\nbar\r\n";
-        assert_eq!(
-            parse_resp_args(input),
-            vec!["XADD", "stream_key", "*", "foo", "bar"]
-        );
-    }
-
-    #[test]
-    fn preserves_values_starting_with_other_special_chars() {
-        // Values that do NOT start with * or $ must pass through unchanged
-        let input = "*2\r\n$4\r\nECHO\r\n$3\r\n+OK\r\n";
-        assert_eq!(parse_resp_args(input), vec!["ECHO", "+OK"]);
-    }
-
-    #[test]
-    fn parses_blpop_with_timeout() {
-        let input = "*3\r\n$5\r\nBLPOP\r\n$6\r\nmylist\r\n$1\r\n0\r\n";
-        assert_eq!(parse_resp_args(input), vec!["BLPOP", "mylist", "0"]);
-    }
-
-    #[test]
-    fn command_name_is_case_preserved() {
-        // parse_resp_args must not alter case; uppercasing happens in RedisCommand::parse
-        let input = "*1\r\n$4\r\nping\r\n";
-        assert_eq!(parse_resp_args(input), vec!["ping"]);
     }
 }
