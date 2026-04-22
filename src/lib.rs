@@ -93,8 +93,10 @@ async fn handle_client(mut stream: TcpStream, server: Rc<RefCell<ServerState>>) 
     loop {
         match RedisMessage::read(&mut stream).await? {
             ReadResult::Message(msg) => {
-                let command = RedisCommand::parse(msg)?;
-                let response = command.execute(&server, &mut client_state).await?;
+                let response = match RedisCommand::parse(msg) {
+                    Ok(command) => command.execute(&server, &mut client_state).await?,
+                    Err(e) => RedisMessage::Error(e.to_string()),
+                };
                 response.write(&mut stream).await?;
             }
             ReadResult::Closed => break,
