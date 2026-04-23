@@ -24,9 +24,8 @@ impl Exec {
             Some(transactions) => {
                 let mut responses = Vec::new();
                 for cmd in transactions {
-                    let response = cmd.execute(state, client_state).await;
-                    // TODO handle errors
-                    responses.push(response.unwrap());
+                    let mut msgs = cmd.execute(state, client_state).await.unwrap();
+                    responses.push(msgs.remove(0));
                 }
                 RedisMessage::Array(responses)
             }

@@ -11,6 +11,7 @@ pub enum RedisMessage {
     Integer(usize),
     Array(Vec<RedisMessage>),
     Error(String),
+    RawBulk(Vec<u8>),
 }
 
 fn read_line(bytes: &[u8]) -> Result<(&str, usize)> {
@@ -126,6 +127,11 @@ impl RedisMessage {
                 result
             }
             RedisMessage::Error(msg) => format!("-ERR {}\r\n", msg).into_bytes(),
+            RedisMessage::RawBulk(data) => {
+                let mut buf = format!("${}\r\n", data.len()).into_bytes();
+                buf.extend_from_slice(data);
+                buf
+            }
         }
     }
 
@@ -238,6 +244,7 @@ impl std::fmt::Display for RedisMessage {
                 }
                 Ok(())
             }
+            RedisMessage::RawBulk(data) => write!(f, "(binary {} bytes)", data.len()),
         }
     }
 }

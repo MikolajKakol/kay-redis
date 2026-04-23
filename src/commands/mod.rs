@@ -126,35 +126,35 @@ impl RedisCommand {
         self,
         server: &Rc<RefCell<ServerState>>,
         client_state: &mut ClientState,
-    ) -> Result<RedisMessage> {
+    ) -> Result<Vec<RedisMessage>> {
         if !self.is_transactional()
             && let Some(transaction) = &mut client_state.transaction
         {
             transaction.push(self);
-            return Ok(RedisMessage::String("QUEUED".to_string()));
+            return Ok(vec![RedisMessage::String("QUEUED".to_string())]);
         }
         match self {
-            RedisCommand::Ping(cmd) => Ok(cmd.execute()),
-            RedisCommand::Echo(cmd) => Ok(cmd.execute()),
-            RedisCommand::Type(cmd) => Ok(cmd.execute(&*server.borrow())),
-            RedisCommand::Info(cmd) => Ok(cmd.execute(&*server.borrow())),
-            RedisCommand::ReplConf(cmd) => Ok(cmd.execute()),
+            RedisCommand::Ping(cmd) => Ok(vec![cmd.execute()]),
+            RedisCommand::Echo(cmd) => Ok(vec![cmd.execute()]),
+            RedisCommand::Type(cmd) => Ok(vec![cmd.execute(&*server.borrow())]),
+            RedisCommand::Info(cmd) => Ok(vec![cmd.execute(&*server.borrow())]),
+            RedisCommand::ReplConf(cmd) => Ok(vec![cmd.execute()]),
             RedisCommand::PSync(cmd) => Ok(cmd.execute(&*server.borrow())),
-            RedisCommand::Multi(multi) => Ok(multi.execute(client_state)),
-            RedisCommand::Exec(cmd) => Ok(cmd.execute(server, client_state).await),
-            RedisCommand::Discard(cmd) => Ok(cmd.execute(client_state)),
-            RedisCommand::Set(cmd) => Ok(cmd.execute(&mut *server.borrow_mut())),
-            RedisCommand::Incr(cmd) => Ok(cmd.execute(&mut *server.borrow_mut())),
-            RedisCommand::Get(cmd) => Ok(cmd.execute(&*server.borrow())),
-            RedisCommand::LRange(cmd) => Ok(cmd.execute(&*server.borrow())),
-            RedisCommand::LLen(cmd) => Ok(cmd.execute(&*server.borrow())),
-            RedisCommand::RPush(cmd) => Ok(cmd.execute(&mut *server.borrow_mut())),
-            RedisCommand::LPush(cmd) => Ok(cmd.execute(&mut *server.borrow_mut())),
-            RedisCommand::LPop(cmd) => Ok(cmd.execute(&mut *server.borrow_mut())),
-            RedisCommand::BLPop(cmd) => cmd.execute(server).await,
-            RedisCommand::XAdd(cmd) => Ok(cmd.execute(&mut *server.borrow_mut())),
-            RedisCommand::XRange(cmd) => Ok(cmd.execute(&*server.borrow())),
-            RedisCommand::XRead(cmd) => cmd.execute(server).await,
+            RedisCommand::Multi(multi) => Ok(vec![multi.execute(client_state)]),
+            RedisCommand::Exec(cmd) => Ok(vec![cmd.execute(server, client_state).await]),
+            RedisCommand::Discard(cmd) => Ok(vec![cmd.execute(client_state)]),
+            RedisCommand::Set(cmd) => Ok(vec![cmd.execute(&mut *server.borrow_mut())]),
+            RedisCommand::Incr(cmd) => Ok(vec![cmd.execute(&mut *server.borrow_mut())]),
+            RedisCommand::Get(cmd) => Ok(vec![cmd.execute(&*server.borrow())]),
+            RedisCommand::LRange(cmd) => Ok(vec![cmd.execute(&*server.borrow())]),
+            RedisCommand::LLen(cmd) => Ok(vec![cmd.execute(&*server.borrow())]),
+            RedisCommand::RPush(cmd) => Ok(vec![cmd.execute(&mut *server.borrow_mut())]),
+            RedisCommand::LPush(cmd) => Ok(vec![cmd.execute(&mut *server.borrow_mut())]),
+            RedisCommand::LPop(cmd) => Ok(vec![cmd.execute(&mut *server.borrow_mut())]),
+            RedisCommand::BLPop(cmd) => Ok(vec![cmd.execute(server).await?]),
+            RedisCommand::XAdd(cmd) => Ok(vec![cmd.execute(&mut *server.borrow_mut())]),
+            RedisCommand::XRange(cmd) => Ok(vec![cmd.execute(&*server.borrow())]),
+            RedisCommand::XRead(cmd) => Ok(vec![cmd.execute(server).await?]),
         }
     }
 }

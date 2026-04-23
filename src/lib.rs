@@ -4,6 +4,7 @@ mod server;
 
 use anyhow::Result;
 use clap::Parser;
+use tokio::io::AsyncReadExt;
 use std::cell::RefCell;
 use std::net::IpAddr;
 use std::net::Ipv4Addr;
@@ -94,11 +95,13 @@ async fn handle_client(mut stream: TcpStream, server: Rc<RefCell<ServerState>>) 
     loop {
         match RedisMessage::read(&mut stream).await? {
             ReadResult::Message(msg) => {
-                let response = match RedisCommand::parse(msg) {
+                let responses = match RedisCommand::parse(msg) {
                     Ok(command) => command.execute(&server, &mut client_state).await?,
-                    Err(e) => RedisMessage::Error(e.to_string()),
+                    Err(e) => vec![RedisMessage::Error(e.to_string())],
                 };
-                response.write(&mut stream).await?;
+                for response in responses {
+                    response.write(&mut stream).await?;
+                }
             }
             ReadResult::Closed => break,
         }
@@ -132,8 +135,19 @@ async fn handle_master(mut stream: TcpStream, server: Rc<RefCell<ServerState>>) 
         .write(&mut stream)
         .await?;
     println!("{}", RedisMessage::read(&mut stream).await?.or_panic());
+    println!("{}", read_response(&mut stream).await?);
 
     Ok(())
+}
+
+async fn read_response(stream: &mut TcpStream) -> Result<String> {
+    let mut buf = vec![0u8; 4096];
+    let n = stream.read(&mut buf).await?;
+    if n == 0 {
+        anyhow::bail!("Connection closed");
+    }
+    let text = String::from_utf8_lossy(&buf[..n]);
+    Ok(text.into_owned())
 }
 
 #[derive(Parser, Debug)]
