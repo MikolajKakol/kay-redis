@@ -1,5 +1,5 @@
 use crate::message::RedisMessage;
-use crate::server::{Role, ServerState};
+use crate::server::{ServerState};
 use anyhow::Result;
 
 pub struct Info {
@@ -14,10 +14,11 @@ impl Info {
     }
 
     pub fn execute(self, state: &ServerState) -> RedisMessage {
-        let (role, master_replid) = match &state.config.role {
-            Role::Master(master_config) => ("master", &master_config.master_replid),
-            Role::Slave(_slave_config) => ("slave", &"".to_string()),
+        let role = match &state.config.slave_config {
+            Some(_) => "slave",
+            None => "master",
         };
+        let master_replid = &state.config.master_config.master_replid;
         let master_repl_offset = state.config.master_repl_offset;
         RedisMessage::Bulk(format!(
             "role:{role}\n\

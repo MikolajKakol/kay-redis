@@ -19,9 +19,7 @@ pub async fn handle_read_connection(
             ReadResult::Message(msg) => {
                 let responses = match RedisCommand::parse(msg) {
                     Ok(command) => {
-                        command
-                            .execute(command_source, &server, &mut client_state)
-                            .await?
+                        execute(command_source, &server, &mut client_state, command).await?
                     }
                     Err(e) => vec![RedisMessage::Error(e.to_string())],
                 };
@@ -33,4 +31,15 @@ pub async fn handle_read_connection(
         }
     }
     Ok(())
+}
+
+async fn execute(
+    command_source: CommandSource,
+    server: &Rc<RefCell<ServerState>>,
+    client_state: &mut ClientState,
+    command: RedisCommand,
+) -> Result<Vec<RedisMessage>> {
+    Ok(command
+        .execute(command_source, server, client_state)
+        .await?)
 }

@@ -25,11 +25,12 @@ pub struct ServerState {
     pub stream_waiters: HashMap<StreamKey, Rc<Notify>>,
 }
 
-#[derive(Debug, PartialEq, Eq, Clone)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct ServerConfig {
     pub addr: SocketAddr,
     pub master_repl_offset: u64,
-    pub role: Role,
+    pub master_config: MasterConfig,
+    pub slave_config: Option<SlaveConfig>,
 }
 
 impl Default for ServerConfig {
@@ -37,18 +38,13 @@ impl Default for ServerConfig {
         Self {
             addr: "127.0.0.1:6379".parse().unwrap(),
             master_repl_offset: 0,
-            role: Role::Master(MasterConfig::default()),
+            master_config: MasterConfig::default(),
+            slave_config: None,
         }
     }
 }
 
-#[derive(Debug, PartialEq, Eq, Clone)]
-pub enum Role {
-    Master(MasterConfig),
-    Slave(SlaveConfig),
-}
-
-#[derive(Debug, PartialEq, Eq, Clone)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct MasterConfig {
     pub master_replid: String,
 }
@@ -61,7 +57,7 @@ impl Default for MasterConfig {
     }
 }
 
-#[derive(Debug, PartialEq, Eq, Clone)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct SlaveConfig {
     pub master_addr: SocketAddr,
 }
