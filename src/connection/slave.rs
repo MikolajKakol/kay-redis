@@ -70,6 +70,7 @@ async fn read_response(stream: &mut TcpStream) -> Result<String> {
     if n == 0 {
         anyhow::bail!("Connection closed");
     }
+    eprintln!("[rdb] read {} bytes: {:?}", n, &buf[..n].escape_ascii().to_string());
     let text = String::from_utf8_lossy(&buf[..n]);
     Ok(text.into_owned())
 }

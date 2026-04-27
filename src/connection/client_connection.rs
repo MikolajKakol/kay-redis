@@ -17,6 +17,9 @@ pub async fn handle_read_connection(
     loop {
         match ReadResult::read(&mut stream).await? {
             ReadResult::Message(msg) => {
+                if matches!(command_source, CommandSource::Master) {
+                    eprintln!("[master->replica] received: {:?}", msg);
+                }
                 match RedisCommand::parse(msg.clone()) {
                     Ok(command) => {
                         let responses = command
