@@ -50,6 +50,7 @@ use std::rc::Rc;
 use crate::message::RedisMessage;
 use crate::server::{ClientState, ServerState};
 
+#[derive(Clone)]
 pub enum RedisCommand {
     Ping(Ping),
     Echo(Echo),
@@ -86,6 +87,32 @@ impl RedisCommand {
             self,
             RedisCommand::Multi(_) | RedisCommand::Exec(_) | RedisCommand::Discard(_)
         )
+    }
+    pub(crate) fn is_write_command(&self) -> bool {
+        match self {
+            RedisCommand::Set(_)
+            | RedisCommand::Incr(_)
+            | RedisCommand::RPush(_)
+            | RedisCommand::LPush(_)
+            | RedisCommand::LPop(_)
+            | RedisCommand::BLPop(_)
+            | RedisCommand::XAdd(_) => true,
+
+            RedisCommand::Ping(_)
+            | RedisCommand::Echo(_)
+            | RedisCommand::Info(_)
+            | RedisCommand::ReplConf(_)
+            | RedisCommand::PSync(_)
+            | RedisCommand::Type(_)
+            | RedisCommand::Multi(_)
+            | RedisCommand::Exec(_)
+            | RedisCommand::Discard(_)
+            | RedisCommand::Get(_)
+            | RedisCommand::LRange(_)
+            | RedisCommand::LLen(_)
+            | RedisCommand::XRange(_)
+            | RedisCommand::XRead(_) => false,
+        }
     }
 
     pub fn parse(msg: RedisMessage) -> Result<Self> {
@@ -139,7 +166,9 @@ impl RedisCommand {
             RedisCommand::ReplConf(cmd) => Ok(vec![cmd.execute()]),
             RedisCommand::PSync(cmd) => Ok(cmd.execute(&*server.borrow())),
             RedisCommand::Multi(multi) => Ok(vec![multi.execute(client_state)]),
-            RedisCommand::Exec(cmd) => Ok(vec![cmd.execute(command_source, server, client_state).await]),
+            RedisCommand::Exec(cmd) => Ok(vec![
+                cmd.execute(command_source, server, client_state).await,
+            ]),
             RedisCommand::Discard(cmd) => Ok(vec![cmd.execute(client_state)]),
             RedisCommand::Set(cmd) => Ok(vec![cmd.execute(&mut *server.borrow_mut())]),
             RedisCommand::Incr(cmd) => Ok(vec![cmd.execute(&mut *server.borrow_mut())]),

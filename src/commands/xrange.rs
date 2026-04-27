@@ -2,6 +2,7 @@ use crate::message::RedisMessage;
 use crate::server::{ServerState, StreamEntry, StreamEntryId, StreamKey};
 use anyhow::{Result, bail};
 
+#[derive(Clone)]
 pub struct XRange {
     pub key: StreamKey,
     pub time_start: Option<StreamEntryId>,

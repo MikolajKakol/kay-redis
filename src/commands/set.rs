@@ -3,6 +3,7 @@ use crate::server::{EntryValue, ServerState};
 use crate::util::time::current_time_ms;
 use anyhow::{Result, bail};
 
+#[derive(Clone)]
 pub struct Set {
     pub key: String,
     pub value: String,

@@ -22,6 +22,7 @@ pub async fn run(args: PassedArgs) -> Result<()> {
     let config = ServerConfig {
         master_config: MasterConfig {
             master_replid: "8371b4fb1155b71f4a04d3e1bc3e18c4a990aeeb".to_string(),
+            replica_channels: Vec::new(),
         },
         slave_config: if let Some(addr) = args.replicaof {
             Some(SlaveConfig {

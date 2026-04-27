@@ -2,6 +2,7 @@ use crate::message::RedisMessage;
 use crate::server::{ListKey, ServerState};
 use anyhow::{Result, bail};
 
+#[derive(Clone)]
 pub struct LPush {
     pub key: ListKey,
     pub values: Vec<String>,

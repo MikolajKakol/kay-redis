@@ -1,6 +1,7 @@
 use crate::message::RedisMessage;
 use anyhow::Result;
 
+#[derive(Clone)]
 pub struct ReplConf {
     key: String,
     value: String,

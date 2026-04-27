@@ -2,6 +2,7 @@ use crate::message::RedisMessage;
 use crate::server::{ListKey, ServerState, StreamKey};
 use anyhow::{Result, bail};
 
+#[derive(Clone)]
 pub struct Type {
     pub key: String,
 }

@@ -13,6 +13,7 @@ const EMPTY_RDB: &[u8] = &[
     b'b', b'a', b's', b'e', 0xc0, 0x00, 0xff, 0xf0, 0x6e, 0x3b, 0xfe, 0xc0, 0xff, 0x5a, 0xa2,
 ];
 
+#[derive(Clone)]
 pub struct PSync {
     replication_id: String,
     offset: i64,

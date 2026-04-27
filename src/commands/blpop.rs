@@ -6,6 +6,7 @@ use std::rc::Rc;
 use std::time::Duration;
 use tokio::sync::Notify;
 
+#[derive(Clone)]
 pub struct BLPop {
     pub key: ListKey,
     pub block: Block,

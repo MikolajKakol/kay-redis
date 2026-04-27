@@ -4,6 +4,7 @@ use crate::util::time::current_time_ms;
 use anyhow::{Result, bail};
 use itertools::Itertools;
 
+#[derive(Clone)]
 pub struct XAdd {
     pub key: StreamKey,
     pub time: Option<u64>,

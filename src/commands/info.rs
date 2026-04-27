@@ -2,6 +2,7 @@ use crate::message::RedisMessage;
 use crate::server::{ServerState};
 use anyhow::Result;
 
+#[derive(Clone)]
 pub struct Info {
     _section: Option<String>,
 }

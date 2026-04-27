@@ -7,6 +7,7 @@ use std::time::Duration;
 use tokio::sync::Notify;
 use futures::future::select_all;
 
+#[derive(Clone)]
 pub struct XRead {
     pub keys: Vec<(StreamKey, Option<StreamEntryId>)>,
     pub block: Option<Block>,

@@ -2,7 +2,7 @@ use anyhow::{Result, bail};
 use tokio::net::TcpStream;
 use tokio::io::AsyncWriteExt;
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Clone)]
 pub enum RedisMessage {
     Null,
     NullArray,

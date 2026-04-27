@@ -1,6 +1,6 @@
 use anyhow::Result;
 use std::{cell::RefCell, rc::Rc};
-use tokio::net::TcpStream;
+use tokio::{net::TcpStream, sync::mpsc};
 
 use crate::{
     commands::{CommandSource, RedisCommand},
@@ -17,15 +17,36 @@ pub async fn handle_read_connection(
     loop {
         match ReadResult::read(&mut stream).await? {
             ReadResult::Message(msg) => {
-                let responses = match RedisCommand::parse(msg) {
+                match RedisCommand::parse(msg.clone()) {
                     Ok(command) => {
-                        execute(command_source, &server, &mut client_state, command).await?
+                        let responses = command
+                            .clone()
+                            .execute(command_source, &server, &mut client_state)
+                            .await?;
+                        for response in responses {
+                            response.write(&mut stream).await?;
+                        }
+
+                        if matches!(command, RedisCommand::PSync(_)) {
+                            handle_slave_connection(stream, server).await;
+                            break;
+                        }
+
+                        if command.is_write_command() {
+                            server
+                                .borrow_mut()
+                                .config
+                                .master_config
+                                .replica_channels
+                                .retain(|tx| tx.send(msg.clone()).is_ok());
+                        }
                     }
-                    Err(e) => vec![RedisMessage::Error(e.to_string())],
+                    Err(e) => {
+                        RedisMessage::Error(e.to_string())
+                            .write(&mut stream)
+                            .await?
+                    }
                 };
-                for response in responses {
-                    response.write(&mut stream).await?;
-                }
             }
             ReadResult::Closed => break,
         }
@@ -33,13 +54,20 @@ pub async fn handle_read_connection(
     Ok(())
 }
 
-async fn execute(
-    command_source: CommandSource,
-    server: &Rc<RefCell<ServerState>>,
-    client_state: &mut ClientState,
-    command: RedisCommand,
-) -> Result<Vec<RedisMessage>> {
-    Ok(command
-        .execute(command_source, server, client_state)
-        .await?)
+async fn handle_slave_connection(mut stream: TcpStream, server: Rc<RefCell<ServerState>>) {
+    let (tx, mut rx) = mpsc::unbounded_channel::<RedisMessage>();
+
+    server
+        .borrow_mut()
+        .config
+        .master_config
+        .replica_channels
+        .push(tx);
+
+    // This loop just waits for the Master to drop something in the mailbox
+    while let Some(cmd_bytes) = rx.recv().await {
+        if let Err(_) = cmd_bytes.write(&mut stream).await {
+            break; // Slave disconnected
+        }
+    }
 }

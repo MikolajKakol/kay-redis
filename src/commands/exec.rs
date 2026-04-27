@@ -7,6 +7,7 @@ use crate::server::{ClientState, ServerState};
 use anyhow::Result;
 use async_recursion::async_recursion;
 
+#[derive(Clone)]
 pub struct Exec {}
 
 impl Exec {

@@ -2,6 +2,7 @@ use std::future::Future;
 use std::time::Duration;
 use tokio::time::timeout;
 
+#[derive(Clone)]
 pub enum Block {
     Finite(Duration),
     Infinite,

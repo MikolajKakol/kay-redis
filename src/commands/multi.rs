@@ -2,6 +2,7 @@ use crate::message::RedisMessage;
 use crate::server::ClientState;
 use anyhow::Result;
 
+#[derive(Clone)]
 pub struct Multi {}
 
 impl Multi {

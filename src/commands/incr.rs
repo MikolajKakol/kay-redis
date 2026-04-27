@@ -3,6 +3,7 @@ use crate::server::EntryValue;
 use crate::server::ServerState;
 use anyhow::{Result, bail};
 
+#[derive(Clone)]
 pub struct Incr {
     pub key: String,
 }

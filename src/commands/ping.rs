@@ -1,6 +1,7 @@
 use crate::message::RedisMessage;
 use anyhow::Result;
 
+#[derive(Clone)]
 pub struct Ping;
 
 impl Ping {

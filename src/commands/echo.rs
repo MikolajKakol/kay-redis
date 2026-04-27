@@ -1,6 +1,7 @@
 use crate::message::RedisMessage;
 use anyhow::{Result, bail};
 
+#[derive(Clone)]
 pub struct Echo {
     pub message: String,
 }
