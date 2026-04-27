@@ -1,7 +1,7 @@
-use crate::current_time_ms;
 use crate::message::RedisMessage;
 use crate::server::ServerState;
 use anyhow::{Result, bail};
+use crate::util::time::current_time_ms;
 
 pub struct Get {
     pub key: String,

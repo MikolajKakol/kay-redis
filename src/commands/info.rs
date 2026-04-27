@@ -14,12 +14,10 @@ impl Info {
     }
 
     pub fn execute(self, state: &ServerState) -> RedisMessage {
-        let role = if state.config.role == Role::Slave {
-            "slave"
-        } else {
-            "master"
+        let (role, master_replid) = match &state.config.role {
+            Role::Master(master_config) => ("master", &master_config.master_replid),
+            Role::Slave(_slave_config) => ("slave", &"".to_string()),
         };
-        let master_replid = &state.config.master_replid;
         let master_repl_offset = state.config.master_repl_offset;
         RedisMessage::Bulk(format!(
             "role:{role}\n\

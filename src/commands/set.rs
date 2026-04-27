@@ -1,6 +1,6 @@
-use crate::current_time_ms;
 use crate::message::RedisMessage;
 use crate::server::{EntryValue, ServerState};
+use crate::util::time::current_time_ms;
 use anyhow::{Result, bail};
 
 pub struct Set {
@@ -45,8 +45,7 @@ impl Set {
 
 #[cfg(test)]
 mod tests {
-    use super::Set;
-    use crate::current_time_ms;
+    use super::*;
     use crate::message::RedisMessage;
     use crate::server::ServerState;
 

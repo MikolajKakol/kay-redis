@@ -55,7 +55,7 @@ pub enum RedisCommand {
     Echo(Echo),
     Info(Info),
     ReplConf(ReplConf),
-    PSync(PSync),    
+    PSync(PSync),
     Type(Type),
     Multi(Multi),
     Exec(Exec),
@@ -74,6 +74,12 @@ pub enum RedisCommand {
     XRead(XRead),
 }
 
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+pub enum CommandSource {
+    Client,
+    Master,
+}
+
 impl RedisCommand {
     fn is_transactional(&self) -> bool {
         matches!(
@@ -83,16 +89,7 @@ impl RedisCommand {
     }
 
     pub fn parse(msg: RedisMessage) -> Result<Self> {
-        let args = match msg {
-            RedisMessage::Array(items) => items
-                .into_iter()
-                .map(|item| match item {
-                    RedisMessage::Bulk(s) | RedisMessage::String(s) => Ok(s),
-                    other => bail!("expected bulk string in command array, got {:?}", other),
-                })
-                .collect::<Result<Vec<String>>>()?,
-            other => bail!("expected array command, got {:?}", other),
-        };
+        let args: Vec<String> = msg.try_into().map_err(anyhow::Error::msg)?;
         if args.is_empty() {
             bail!("Empty command");
         }
@@ -124,6 +121,7 @@ impl RedisCommand {
 
     pub async fn execute(
         self,
+        command_source: CommandSource,
         server: &Rc<RefCell<ServerState>>,
         client_state: &mut ClientState,
     ) -> Result<Vec<RedisMessage>> {
@@ -141,7 +139,7 @@ impl RedisCommand {
             RedisCommand::ReplConf(cmd) => Ok(vec![cmd.execute()]),
             RedisCommand::PSync(cmd) => Ok(cmd.execute(&*server.borrow())),
             RedisCommand::Multi(multi) => Ok(vec![multi.execute(client_state)]),
-            RedisCommand::Exec(cmd) => Ok(vec![cmd.execute(server, client_state).await]),
+            RedisCommand::Exec(cmd) => Ok(vec![cmd.execute(command_source, server, client_state).await]),
             RedisCommand::Discard(cmd) => Ok(vec![cmd.execute(client_state)]),
             RedisCommand::Set(cmd) => Ok(vec![cmd.execute(&mut *server.borrow_mut())]),
             RedisCommand::Incr(cmd) => Ok(vec![cmd.execute(&mut *server.borrow_mut())]),

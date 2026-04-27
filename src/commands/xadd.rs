@@ -1,6 +1,6 @@
-use crate::current_time_ms;
 use crate::message::RedisMessage;
 use crate::server::{ServerState, StreamEntry, StreamKey};
+use crate::util::time::current_time_ms;
 use anyhow::{Result, bail};
 use itertools::Itertools;
 

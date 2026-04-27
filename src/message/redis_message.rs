@@ -1,6 +1,6 @@
 use anyhow::{Result, bail};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
+use tokio::io::AsyncWriteExt;
 
 #[derive(Debug, PartialEq)]
 pub enum RedisMessage {
@@ -21,33 +21,9 @@ fn read_line(bytes: &[u8]) -> Result<(&str, usize)> {
         .ok_or_else(|| anyhow::anyhow!("missing CRLF"))?;
     Ok((std::str::from_utf8(&bytes[..pos])?, pos + 2))
 }
-
-pub enum ReadResult {
-    Message(RedisMessage),
-    Closed,
-}
-
-impl ReadResult {
-    pub fn or_panic(self) -> RedisMessage {
-        match self {
-            ReadResult::Message(msg) => msg,
-            ReadResult::Closed => panic!("closed"),
-        }
-    }
-}
-
 impl RedisMessage {
-    pub async fn read(stream: &mut TcpStream) -> Result<ReadResult> {
-        let mut buf = vec![0u8; 4096];
-        let n = stream.read(&mut buf).await?;
-        if n == 0 {
-            return Ok(ReadResult::Closed);
-        }
-        let (msg, _) = RedisMessage::parse(&buf[..n])?;
-        Ok(ReadResult::Message(msg))
-    }
 
-    fn parse(bytes: &[u8]) -> Result<(RedisMessage, usize)> {
+    pub(crate) fn parse(bytes: &[u8]) -> Result<(RedisMessage, usize)> {
         if bytes.is_empty() {
             bail!("empty input");
         }
@@ -141,6 +117,68 @@ impl RedisMessage {
     }
 }
 
+impl TryFrom<RedisMessage> for Vec<String> {
+    type Error = String;
+
+    fn try_from(msg: RedisMessage) -> Result<Self, Self::Error> {
+        match msg {
+            RedisMessage::Array(items) => items
+                .into_iter()
+                .map(|item| match item {
+                    RedisMessage::Bulk(s) | RedisMessage::String(s) => Ok(s),
+                    other => Err(format!("expected bulk string in command array, got {:?}", other)),
+                })
+                .collect::<Result<Vec<String>, String>>(),
+            
+            other => Err(format!("expected array command, got {:?}", other)),
+        }
+    }
+}
+
+impl TryFrom<RedisMessage> for String {
+    type Error = String;
+
+    fn try_from(msg: RedisMessage) -> Result<Self, Self::Error> {
+        match msg {
+            RedisMessage::Bulk(str) => Ok(str),
+            RedisMessage::String(str) => Ok(str),
+            other => Err(format!("expected array command, got {:?}", other)),
+        }
+    }
+}
+
+
+impl std::fmt::Display for RedisMessage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            RedisMessage::Null => write!(f, "(nil)"),
+            RedisMessage::NullArray => write!(f, "(nil)"),
+            RedisMessage::String(s) => write!(f, "{s}"),
+            RedisMessage::Bulk(s) => write!(f, "{s}"),
+            RedisMessage::Integer(n) => write!(f, "(integer) {n}"),
+            RedisMessage::Error(msg) => write!(f, "(error) {msg}"),
+            RedisMessage::Array(items) => {
+                for (i, item) in items.iter().enumerate() {
+                    if i > 0 {
+                        writeln!(f)?;
+                    }
+                    write!(f, "{}) {item}", i + 1)?;
+                }
+                Ok(())
+            }
+            RedisMessage::RawBulk(data) => write!(f, "(binary {} bytes)", data.len()),
+        }
+    }
+}
+
+impl FromIterator<RedisMessage> for RedisMessage {
+    fn from_iter<I: IntoIterator<Item = RedisMessage>>(iter: I) -> Self {
+        RedisMessage::Array(iter.into_iter().collect())
+    }
+}
+
+
+
 #[cfg(test)]
 mod tests {
     use super::RedisMessage;
@@ -223,34 +261,5 @@ mod tests {
         let (_, n) = parse(input);
         let (msg2, _) = parse(&input[n..]);
         assert_eq!(msg2, RedisMessage::String("PONG".into()));
-    }
-}
-
-impl std::fmt::Display for RedisMessage {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            RedisMessage::Null => write!(f, "(nil)"),
-            RedisMessage::NullArray => write!(f, "(nil)"),
-            RedisMessage::String(s) => write!(f, "{s}"),
-            RedisMessage::Bulk(s) => write!(f, "{s}"),
-            RedisMessage::Integer(n) => write!(f, "(integer) {n}"),
-            RedisMessage::Error(msg) => write!(f, "(error) {msg}"),
-            RedisMessage::Array(items) => {
-                for (i, item) in items.iter().enumerate() {
-                    if i > 0 {
-                        writeln!(f)?;
-                    }
-                    write!(f, "{}) {item}", i + 1)?;
-                }
-                Ok(())
-            }
-            RedisMessage::RawBulk(data) => write!(f, "(binary {} bytes)", data.len()),
-        }
-    }
-}
-
-impl FromIterator<RedisMessage> for RedisMessage {
-    fn from_iter<I: IntoIterator<Item = RedisMessage>>(iter: I) -> Self {
-        RedisMessage::Array(iter.into_iter().collect())
     }
 }

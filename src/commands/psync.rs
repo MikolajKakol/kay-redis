@@ -1,4 +1,4 @@
-use crate::{message::RedisMessage, server::ServerState};
+use crate::{message::RedisMessage, server::{Role, ServerState}};
 use anyhow::Result;
 
 const EMPTY_RDB: &[u8] = &[
@@ -23,7 +23,7 @@ impl PSync {
     pub fn new(replication_id: impl Into<String>, offset: i64) -> Self {
         Self { replication_id: replication_id.into(), offset }
     }
-    
+
     pub fn parse(args: &[String]) -> Result<Self> {
         if args.len() < 3 {
             return Err(anyhow::anyhow!("PSYNC requires exactly 2 arguments"));
@@ -44,10 +44,14 @@ impl PSync {
     }
 
     pub fn execute(&self, state: &ServerState) -> Vec<RedisMessage> {
-        vec![
-            RedisMessage::String(format!("FULLRESYNC {} 0", state.config.master_replid)),
+        if let Role::Master(master) = &state.config.role {
+            vec![
+            RedisMessage::String(format!("FULLRESYNC {} 0", master.master_replid)),
             RedisMessage::RawBulk(EMPTY_RDB.to_vec()),
-        ]
+            ]
+        } else {
+            vec![RedisMessage::Error("ERR Only master can execute PSYNC".to_string())]
+        }
     }
 }
 
