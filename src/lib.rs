@@ -30,6 +30,7 @@ pub async fn run(args: PassedArgs) -> Result<()> {
                     let addr = addr.replace("localhost", "127.0.0.1").replace(" ", ":");
                     SocketAddr::from(addr.parse::<SocketAddr>()?)
                 },
+                offset: 0,
             })
         } else {
             None
