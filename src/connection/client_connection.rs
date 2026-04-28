@@ -52,7 +52,6 @@ pub async fn handle_read_connection(
                     let mut borrow_mut = server.borrow_mut();
                     let config = borrow_mut.config.slave_config.as_mut().context("must have a slave config")?;
                     config.offset += msg.to_bytes().len();
-                    eprintln!("[master->replica] received: {:?}", msg);
                 }
             }
             ReadResult::Closed => break,
