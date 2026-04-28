@@ -36,22 +36,26 @@ pub async fn connect_to_master(
 async fn handle_master(stream: TcpStream, server: Rc<RefCell<ServerState>>) -> Result<()> {
     let mut stream = BufReader::new(stream);
 
+    println!("sending ping");
     Ping.to_message().write(stream.get_mut()).await?;
-    println!("{}", ReadResult::read(&mut stream).await?.or_panic());
+    println!("received: {}", ReadResult::read(&mut stream).await?.or_panic());
 
+    println!("sending replconf listening-port");
     let port = server.borrow().config.addr.port().to_string();
     ReplConf::new("listening-port", port)
         .to_message()
         .write(stream.get_mut())
         .await?;
-    println!("{}", ReadResult::read(&mut stream).await?.or_panic());
+    println!("received: {}", ReadResult::read(&mut stream).await?.or_panic());
 
+    println!("sending replconf capa");
     ReplConf::new("capa", "psync2")
         .to_message()
         .write(stream.get_mut())
         .await?;
-    println!("{}", ReadResult::read(&mut stream).await?.or_panic());
+    println!("received: {}", ReadResult::read(&mut stream).await?.or_panic());
 
+    println!("sending psync");
     PSync::new("?", -1)
         .to_message()
         .write(stream.get_mut())
@@ -61,10 +65,9 @@ async fn handle_master(stream: TcpStream, server: Rc<RefCell<ServerState>>) -> R
         .or_panic()
         .try_into()
         .map_err(anyhow::Error::msg)?;
-    let sync_response: Vec<&str> = sync_response.split(" ").collect();
+    println!("received: {}", sync_response);
+    let _sync_response: Vec<&str> = sync_response.split(" ").collect();
     // fixme set replicaId
-    println!("{:?}", sync_response);
-
     read_rdb(&mut stream).await?;
 
     handle_read_connection(CommandSource::Master, stream, server).await
@@ -76,7 +79,7 @@ async fn read_rdb(stream: &mut BufReader<TcpStream>) -> Result<()> {
     stream.read_until(b'\n', &mut header).await?;
     let header = String::from_utf8_lossy(&header);
     let len: usize = header.trim().trim_start_matches('$').parse()?;
-    eprintln!("[rdb] reading {} bytes", len);
+    // eprintln!("[rdb] reading {} bytes", len);
     let mut data = vec![0u8; len];
     stream.read_exact(&mut data).await?;
     eprintln!("[rdb] done");
