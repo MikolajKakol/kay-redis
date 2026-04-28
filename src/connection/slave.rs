@@ -1,7 +1,7 @@
 use anyhow::Result;
 use std::cell::RefCell;
 use std::rc::Rc;
-use tokio::io::AsyncReadExt;
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
 use tokio::net::TcpStream;
 use tokio::task::spawn_local;
 
@@ -33,24 +33,29 @@ pub async fn connect_to_master(
     Ok(())
 }
 
-async fn handle_master(mut stream: TcpStream, server: Rc<RefCell<ServerState>>) -> Result<()> {
-    Ping.to_message().write(&mut stream).await?;
+async fn handle_master(stream: TcpStream, server: Rc<RefCell<ServerState>>) -> Result<()> {
+    let mut stream = BufReader::new(stream);
+
+    Ping.to_message().write(stream.get_mut()).await?;
     println!("{}", ReadResult::read(&mut stream).await?.or_panic());
 
     let port = server.borrow().config.addr.port().to_string();
     ReplConf::new("listening-port", port)
         .to_message()
-        .write(&mut stream)
+        .write(stream.get_mut())
         .await?;
     println!("{}", ReadResult::read(&mut stream).await?.or_panic());
 
     ReplConf::new("capa", "psync2")
         .to_message()
-        .write(&mut stream)
+        .write(stream.get_mut())
         .await?;
     println!("{}", ReadResult::read(&mut stream).await?.or_panic());
 
-    PSync::new("?", -1).to_message().write(&mut stream).await?;
+    PSync::new("?", -1)
+        .to_message()
+        .write(stream.get_mut())
+        .await?;
     let sync_response: String = ReadResult::read(&mut stream)
         .await?
         .or_panic()
@@ -59,18 +64,21 @@ async fn handle_master(mut stream: TcpStream, server: Rc<RefCell<ServerState>>) 
     let sync_response: Vec<&str> = sync_response.split(" ").collect();
     // fixme set replicaId
     println!("{:?}", sync_response);
-    println!("{}", read_response(&mut stream).await?);
+
+    read_rdb(&mut stream).await?;
 
     handle_read_connection(CommandSource::Master, stream, server).await
 }
 
-async fn read_response(stream: &mut TcpStream) -> Result<String> {
-    let mut buf = vec![0u8; 4096];
-    let n = stream.read(&mut buf).await?;
-    if n == 0 {
-        anyhow::bail!("Connection closed");
-    }
-    eprintln!("[rdb] read {} bytes: {:?}", n, &buf[..n].escape_ascii().to_string());
-    let text = String::from_utf8_lossy(&buf[..n]);
-    Ok(text.into_owned())
+// RDB is sent as "$<len>\r\n<binary>" with NO trailing \r\n (unlike normal bulk strings).
+async fn read_rdb(stream: &mut BufReader<TcpStream>) -> Result<()> {
+    let mut header = Vec::new();
+    stream.read_until(b'\n', &mut header).await?;
+    let header = String::from_utf8_lossy(&header);
+    let len: usize = header.trim().trim_start_matches('$').parse()?;
+    eprintln!("[rdb] reading {} bytes", len);
+    let mut data = vec![0u8; len];
+    stream.read_exact(&mut data).await?;
+    eprintln!("[rdb] done");
+    Ok(())
 }

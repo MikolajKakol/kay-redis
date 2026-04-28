@@ -1,6 +1,6 @@
 use anyhow::{Result, bail};
+use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
-use tokio::io::AsyncWriteExt;
 
 #[derive(Debug, PartialEq, Clone)]
 pub enum RedisMessage {
@@ -14,78 +14,56 @@ pub enum RedisMessage {
     RawBulk(Vec<u8>),
 }
 
-fn read_line(bytes: &[u8]) -> Result<(&str, usize)> {
-    let pos = bytes
-        .windows(2)
-        .position(|w| w == b"\r\n")
-        .ok_or_else(|| anyhow::anyhow!("missing CRLF"))?;
-    Ok((std::str::from_utf8(&bytes[..pos])?, pos + 2))
-}
 impl RedisMessage {
-
-    pub(crate) fn parse(bytes: &[u8]) -> Result<(RedisMessage, usize)> {
-        if bytes.is_empty() {
-            bail!("empty input");
-        }
-        let first = bytes[0];
-        let rest = &bytes[1..];
-        match first {
-            b'+' => {
-                let (line, consumed) = read_line(rest)?;
-                Ok((RedisMessage::String(line.to_string()), 1 + consumed))
+    pub fn read_from<R: AsyncBufRead + Unpin>(
+        stream: &mut R,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<RedisMessage>> + '_>> {
+        Box::pin(async move {
+            let mut type_buf = [0u8; 1];
+            stream.read_exact(&mut type_buf).await?;
+            match type_buf[0] {
+                b'+' => Ok(RedisMessage::String(read_crlf_line(stream).await?)),
+                b'-' => {
+                    let line = read_crlf_line(stream).await?;
+                    let msg = line.strip_prefix("ERR ").unwrap_or(&line).to_string();
+                    Ok(RedisMessage::Error(msg))
+                }
+                b':' => {
+                    let line = read_crlf_line(stream).await?;
+                    let n: i64 = line.parse()?;
+                    anyhow::ensure!(n >= 0, "negative integer not supported: {n}");
+                    Ok(RedisMessage::Integer(n as usize))
+                }
+                b'$' => {
+                    let line = read_crlf_line(stream).await?;
+                    let len: i64 = line.parse()?;
+                    if len == -1 {
+                        return Ok(RedisMessage::Null);
+                    }
+                    anyhow::ensure!(len >= 0, "invalid bulk length: {len}");
+                    let len = len as usize;
+                    let mut data = vec![0u8; len];
+                    stream.read_exact(&mut data).await?;
+                    let mut crlf = [0u8; 2];
+                    stream.read_exact(&mut crlf).await?;
+                    Ok(RedisMessage::Bulk(String::from_utf8(data)?))
+                }
+                b'*' => {
+                    let line = read_crlf_line(stream).await?;
+                    let count: i64 = line.parse()?;
+                    if count == -1 {
+                        return Ok(RedisMessage::NullArray);
+                    }
+                    anyhow::ensure!(count >= 0, "invalid array length: {count}");
+                    let mut items = Vec::with_capacity(count as usize);
+                    for _ in 0..count {
+                        items.push(RedisMessage::read_from(stream).await?);
+                    }
+                    Ok(RedisMessage::Array(items))
+                }
+                b => bail!("unknown RESP type byte: {b:#x}"),
             }
-            b'-' => {
-                let (line, consumed) = read_line(rest)?;
-                let msg = line.strip_prefix("ERR ").unwrap_or(line);
-                Ok((RedisMessage::Error(msg.to_string()), 1 + consumed))
-            }
-            b':' => {
-                let (line, consumed) = read_line(rest)?;
-                let n: i64 = line.parse()?;
-                if n < 0 {
-                    bail!("negative integer not supported: {n}");
-                }
-                Ok((RedisMessage::Integer(n as usize), 1 + consumed))
-            }
-            b'$' => {
-                let (line, header_consumed) = read_line(rest)?;
-                let len: i64 = line.parse()?;
-                if len == -1 {
-                    return Ok((RedisMessage::Null, 1 + header_consumed));
-                }
-                if len < 0 {
-                    bail!("invalid bulk length: {len}");
-                }
-                let len = len as usize;
-                let data_start = 1 + header_consumed;
-                let data_end = data_start + len;
-                if bytes.len() < data_end + 2 {
-                    bail!("truncated bulk string");
-                }
-                let s = std::str::from_utf8(&bytes[data_start..data_end])?;
-                Ok((RedisMessage::Bulk(s.to_string()), data_end + 2))
-            }
-            b'*' => {
-                let (line, header_consumed) = read_line(rest)?;
-                let count: i64 = line.parse()?;
-                if count == -1 {
-                    return Ok((RedisMessage::NullArray, 1 + header_consumed));
-                }
-                if count < 0 {
-                    bail!("invalid array length: {count}");
-                }
-                let count = count as usize;
-                let mut items = Vec::with_capacity(count);
-                let mut offset = 1 + header_consumed;
-                for _ in 0..count {
-                    let (msg, consumed) = RedisMessage::parse(&bytes[offset..])?;
-                    items.push(msg);
-                    offset += consumed;
-                }
-                Ok((RedisMessage::Array(items), offset))
-            }
-            b => bail!("unknown RESP type byte: {b:#x}"),
-        }
+        })
     }
 
     fn to_bytes(&self) -> Vec<u8> {
@@ -126,10 +104,13 @@ impl TryFrom<RedisMessage> for Vec<String> {
                 .into_iter()
                 .map(|item| match item {
                     RedisMessage::Bulk(s) | RedisMessage::String(s) => Ok(s),
-                    other => Err(format!("expected bulk string in command array, got {:?}", other)),
+                    other => Err(format!(
+                        "expected bulk string in command array, got {:?}",
+                        other
+                    )),
                 })
                 .collect::<Result<Vec<String>, String>>(),
-            
+
             other => Err(format!("expected array command, got {:?}", other)),
         }
     }
@@ -146,7 +127,6 @@ impl TryFrom<RedisMessage> for String {
         }
     }
 }
-
 
 impl std::fmt::Display for RedisMessage {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -171,13 +151,22 @@ impl std::fmt::Display for RedisMessage {
     }
 }
 
+async fn read_crlf_line<R: AsyncBufRead + Unpin>(stream: &mut R) -> Result<String> {
+    let mut buf = Vec::new();
+    stream.read_until(b'\n', &mut buf).await?;
+    if buf.ends_with(b"\r\n") {
+        buf.truncate(buf.len() - 2);
+    } else if buf.ends_with(b"\n") {
+        buf.truncate(buf.len() - 1);
+    }
+    Ok(String::from_utf8(buf)?)
+}
+
 impl FromIterator<RedisMessage> for RedisMessage {
     fn from_iter<I: IntoIterator<Item = RedisMessage>>(iter: I) -> Self {
         RedisMessage::Array(iter.into_iter().collect())
     }
 }
-
-
 
 #[cfg(test)]
 mod tests {

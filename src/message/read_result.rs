@@ -1,33 +1,35 @@
 use anyhow::Result;
-use tokio::io::AsyncReadExt;
-use tokio::net::TcpStream;
+use tokio::io::AsyncBufRead;
 
 use crate::message::redis_message::RedisMessage;
 
 pub enum ReadResult {
-    Message(RedisMessage, String),
+    Message(RedisMessage),
     Closed,
 }
 
 impl ReadResult {
-    pub async fn read(stream: &mut TcpStream) -> Result<ReadResult> {
-        let mut buf = vec![0u8; 4096];
-        let n = stream.read(&mut buf).await?;
-        if n == 0 {
-            return Ok(ReadResult::Closed);
+    pub async fn read<R: AsyncBufRead + Unpin>(stream: &mut R) -> Result<ReadResult> {
+        match RedisMessage::read_from(stream).await {
+            Ok(msg) => Ok(ReadResult::Message(msg)),
+            Err(e) => {
+                if let Some(io_err) = e.downcast_ref::<std::io::Error>() {
+                    if matches!(
+                        io_err.kind(),
+                        std::io::ErrorKind::UnexpectedEof | std::io::ErrorKind::ConnectionReset
+                    ) {
+                        return Ok(ReadResult::Closed);
+                    }
+                }
+                Err(e)
+            }
         }
-        let (msg, left) = RedisMessage::parse(&buf[..n])?;
-        let owned = String::from_utf8_lossy(&buf[left..n]).into_owned();
-        println!("left :{owned}");
-        Ok(ReadResult::Message(msg, owned))
     }
-    
+
     pub fn or_panic(self) -> RedisMessage {
         match self {
-            ReadResult::Message(msg, _) => msg,
+            ReadResult::Message(msg) => msg,
             ReadResult::Closed => panic!("closed"),
         }
     }
 }
-
-

@@ -1,5 +1,6 @@
 use anyhow::Result;
 use std::{cell::RefCell, rc::Rc};
+use tokio::io::BufReader;
 use tokio::{net::TcpStream, sync::mpsc};
 
 use crate::{
@@ -10,13 +11,13 @@ use crate::{
 
 pub async fn handle_read_connection(
     command_source: CommandSource,
-    mut stream: TcpStream,
+    mut stream: BufReader<TcpStream>,
     server: Rc<RefCell<ServerState>>,
 ) -> Result<()> {
     let mut client_state = ClientState::default();
     loop {
         match ReadResult::read(&mut stream).await? {
-            ReadResult::Message(msg, _) => {
+            ReadResult::Message(msg) => {
                 if matches!(command_source, CommandSource::Master) {
                     eprintln!("[master->replica] received: {:?}", msg);
                 }
@@ -27,7 +28,7 @@ pub async fn handle_read_connection(
                             .execute(command_source, &server, &mut client_state)
                             .await?;
                         for response in responses {
-                            response.write(&mut stream).await?;
+                            response.write(stream.get_mut()).await?;
                         }
 
                         if matches!(command, RedisCommand::PSync(_)) {
@@ -46,7 +47,7 @@ pub async fn handle_read_connection(
                     }
                     Err(e) => {
                         RedisMessage::Error(e.to_string())
-                            .write(&mut stream)
+                            .write(stream.get_mut())
                             .await?
                     }
                 };
@@ -57,7 +58,7 @@ pub async fn handle_read_connection(
     Ok(())
 }
 
-async fn handle_slave_connection(mut stream: TcpStream, server: Rc<RefCell<ServerState>>) {
+async fn handle_slave_connection(stream: BufReader<TcpStream>, server: Rc<RefCell<ServerState>>) {
     let (tx, mut rx) = mpsc::unbounded_channel::<RedisMessage>();
 
     server
@@ -67,10 +68,10 @@ async fn handle_slave_connection(mut stream: TcpStream, server: Rc<RefCell<Serve
         .replica_channels
         .push(tx);
 
-    // This loop just waits for the Master to drop something in the mailbox
+    let mut inner = stream.into_inner();
     while let Some(cmd_bytes) = rx.recv().await {
-        if let Err(_) = cmd_bytes.write(&mut stream).await {
-            break; // Slave disconnected
+        if let Err(_) = cmd_bytes.write(&mut inner).await {
+            break;
         }
     }
 }

@@ -1,6 +1,7 @@
 use anyhow::Result;
 use std::cell::RefCell;
 use std::rc::Rc;
+use tokio::io::BufReader;
 use tokio::net::TcpListener;
 use tokio::task::spawn_local;
 
@@ -28,7 +29,7 @@ pub async fn looper(config: ServerConfig) -> Result<()> {
                 "Connection established with client: {}",
                 stream.peer_addr().unwrap(), // fixme someday
             );
-            match handle_read_connection(CommandSource::Client, stream, state).await {
+            match handle_read_connection(CommandSource::Client, BufReader::new(stream), state).await {
                 Ok(()) => println!("Client closed"),
                 Err(e) => eprintln!("Client connection ended: {e}"),
             }
