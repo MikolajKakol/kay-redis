@@ -34,8 +34,11 @@ impl ReplConf {
     pub fn execute(&self) -> RedisMessage {
         match self.key.as_str() {
             "GETACK" => {
-                
-                RedisMessage::String("REPLCONF ACK 0".to_string())
+                RedisMessage::Array(vec![
+                    RedisMessage::Bulk("REPLCONF".to_string()),
+                    RedisMessage::Bulk("ACK".to_string()),
+                    RedisMessage::Bulk("0".to_string()),
+                ])
             },
             _ => RedisMessage::String("OK".to_string()),
         }
