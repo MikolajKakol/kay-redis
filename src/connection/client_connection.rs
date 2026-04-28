@@ -1,4 +1,4 @@
-use anyhow::Result;
+use anyhow::{Context, Result};
 use std::{cell::RefCell, rc::Rc};
 use tokio::io::BufReader;
 use tokio::{net::TcpStream, sync::mpsc};
@@ -18,9 +18,6 @@ pub async fn handle_read_connection(
     loop {
         match ReadResult::read(&mut stream).await? {
             ReadResult::Message(msg) => {
-                if matches!(command_source, CommandSource::Master) {
-                    eprintln!("[master->replica] received: {:?}", msg);
-                }
                 match RedisCommand::parse(msg.clone()) {
                     Ok(command) => {
                         let responses = command
@@ -51,6 +48,12 @@ pub async fn handle_read_connection(
                             .await?
                     }
                 };
+                if matches!(command_source, CommandSource::Master) {
+                    let mut borrow_mut = server.borrow_mut();
+                    let config = borrow_mut.config.slave_config.as_mut().context("must have a slave config")?;
+                    config.offset += msg.to_bytes().len();
+                    eprintln!("[master->replica] received: {:?}", msg);
+                }
             }
             ReadResult::Closed => break,
         }

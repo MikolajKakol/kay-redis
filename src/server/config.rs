@@ -39,4 +39,5 @@ impl Default for MasterConfig {
 #[derive(Debug)]
 pub struct SlaveConfig {
     pub master_addr: SocketAddr,
+    pub offset: usize,
 }

@@ -1,5 +1,5 @@
-use crate::message::RedisMessage;
-use anyhow::Result;
+use crate::{message::RedisMessage, server::ServerState};
+use anyhow::{Context, Result};
 
 #[derive(Clone)]
 pub struct ReplConf {
@@ -9,9 +9,12 @@ pub struct ReplConf {
 
 impl ReplConf {
     pub fn new(key: impl Into<String>, value: impl Into<String>) -> Self {
-        Self { key: key.into(), value: value.into() }
+        Self {
+            key: key.into(),
+            value: value.into(),
+        }
     }
-    
+
     pub fn parse(args: &[String]) -> Result<Self> {
         if args.len() < 3 {
             return Err(anyhow::anyhow!("REPLCONF requires exactly 2 arguments"));
@@ -31,14 +34,15 @@ impl ReplConf {
         ])
     }
 
-    pub fn execute(&self) -> RedisMessage {
+    pub fn execute(&self, state: &ServerState) -> RedisMessage {
         match self.key.as_str() {
-            "GETACK" => {
-                RedisMessage::Array(vec![
+            "GETACK" => match state.config.slave_config.as_ref() {
+                Some(cfg) => RedisMessage::Array(vec![
                     RedisMessage::Bulk("REPLCONF".to_string()),
                     RedisMessage::Bulk("ACK".to_string()),
-                    RedisMessage::Bulk("0".to_string()),
-                ])
+                    RedisMessage::Bulk(format!("{}", cfg.offset)),
+                ]),
+                None => RedisMessage::Error("must have slave configuration".to_string()),
             },
             _ => RedisMessage::String("OK".to_string()),
         }
@@ -47,4 +51,15 @@ impl ReplConf {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    #[test]
+    fn test_size() {
+        let msg = RedisMessage::Array(vec![
+            RedisMessage::Bulk("REPLCONF".to_string()),
+            RedisMessage::Bulk("GETACK".to_string()),
+            RedisMessage::Bulk("*".to_string()),
+        ]);
+        assert_eq!(msg.to_bytes().len(), 37);
+    }
 }
