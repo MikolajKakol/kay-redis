@@ -24,8 +24,12 @@ pub async fn handle_read_connection(
                             .clone()
                             .execute(command_source, &server, &mut client_state)
                             .await?;
-                        for response in responses {
-                            response.write(stream.get_mut()).await?;
+                        let should_respond = command_source == CommandSource::Client
+                            || matches!(&command, RedisCommand::ReplConf(rc) if rc.is_getack());
+                        if should_respond {
+                            for response in responses {
+                                response.write(stream.get_mut()).await?;
+                            }
                         }
 
                         if matches!(command, RedisCommand::PSync(_)) {

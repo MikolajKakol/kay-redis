@@ -1,5 +1,5 @@
 use crate::{message::RedisMessage, server::ServerState};
-use anyhow::{Context, Result};
+use anyhow::Result;
 
 #[derive(Clone)]
 pub struct ReplConf {
@@ -32,6 +32,10 @@ impl ReplConf {
             RedisMessage::Bulk(self.key),
             RedisMessage::Bulk(self.value),
         ])
+    }
+
+    pub fn is_getack(&self) -> bool {
+        self.key.eq_ignore_ascii_case("GETACK")
     }
 
     pub fn execute(&self, state: &ServerState) -> RedisMessage {
