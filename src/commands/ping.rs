@@ -14,7 +14,7 @@ impl Ping {
     }
 
     pub fn execute(&self) -> RedisMessage {
-        RedisMessage::Array(vec![RedisMessage::String("PONG".to_string())])
+        RedisMessage::String("PONG".to_string())
     }
 }
 
