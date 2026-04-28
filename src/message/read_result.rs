@@ -5,7 +5,7 @@ use tokio::net::TcpStream;
 use crate::message::redis_message::RedisMessage;
 
 pub enum ReadResult {
-    Message(RedisMessage),
+    Message(RedisMessage, String),
     Closed,
 }
 
@@ -16,13 +16,15 @@ impl ReadResult {
         if n == 0 {
             return Ok(ReadResult::Closed);
         }
-        let (msg, _) = RedisMessage::parse(&buf[..n])?;
-        Ok(ReadResult::Message(msg))
+        let (msg, left) = RedisMessage::parse(&buf[..n])?;
+        let owned = String::from_utf8_lossy(&buf[left..n]).into_owned();
+        println!("left :{owned}");
+        Ok(ReadResult::Message(msg, owned))
     }
     
     pub fn or_panic(self) -> RedisMessage {
         match self {
-            ReadResult::Message(msg) => msg,
+            ReadResult::Message(msg, _) => msg,
             ReadResult::Closed => panic!("closed"),
         }
     }

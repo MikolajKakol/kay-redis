@@ -16,7 +16,7 @@ pub async fn handle_read_connection(
     let mut client_state = ClientState::default();
     loop {
         match ReadResult::read(&mut stream).await? {
-            ReadResult::Message(msg) => {
+            ReadResult::Message(msg, _) => {
                 if matches!(command_source, CommandSource::Master) {
                     eprintln!("[master->replica] received: {:?}", msg);
                 }
