@@ -24,27 +24,19 @@ pub async fn handle_read_connection(
                             .clone()
                             .execute(command_source, &server, &mut client_state)
                             .await?;
-                        let should_respond = command_source == CommandSource::Client
-                            || matches!(&command, RedisCommand::ReplConf(rc) if rc.is_getack());
-                        if should_respond {
+
+                        if should_respond(command_source, &command) {
                             for response in responses {
                                 response.write(stream.get_mut()).await?;
                             }
                         }
 
                         if matches!(command, RedisCommand::PSync(_)) {
-                            handle_slave_connection(stream, server).await;
+                            await_for_master_commands(stream, server).await;
                             break;
                         }
 
-                        if command.is_write_command() {
-                            server
-                                .borrow_mut()
-                                .config
-                                .master_config
-                                .replica_channels
-                                .retain(|tx| tx.send(msg.clone()).is_ok());
-                        }
+                        propagate_to_replicas(&server, &msg, &command);
                     }
                     Err(e) => {
                         RedisMessage::Error(e.to_string())
@@ -54,7 +46,11 @@ pub async fn handle_read_connection(
                 };
                 if matches!(command_source, CommandSource::Master) {
                     let mut borrow_mut = server.borrow_mut();
-                    let config = borrow_mut.config.slave_config.as_mut().context("must have a slave config")?;
+                    let config = borrow_mut
+                        .config
+                        .replication_state
+                        .as_mut()
+                        .context("must have a slave config")?;
                     config.offset += msg.to_bytes().len();
                 }
             }
@@ -64,7 +60,27 @@ pub async fn handle_read_connection(
     Ok(())
 }
 
-async fn handle_slave_connection(stream: BufReader<TcpStream>, server: Rc<RefCell<ServerState>>) {
+fn propagate_to_replicas(
+    server: &Rc<RefCell<ServerState>>,
+    msg: &RedisMessage,
+    command: &RedisCommand,
+) {
+    if command.is_write_command() {
+        server
+            .borrow_mut()
+            .config
+            .master_config
+            .replica_channels
+            .retain(|tx| tx.send(msg.clone()).is_ok());
+    }
+}
+
+fn should_respond(command_source: CommandSource, command: &RedisCommand) -> bool {
+    command_source == CommandSource::Client
+        || matches!(&command, RedisCommand::ReplConf(rc) if rc.is_getack())
+}
+
+async fn await_for_master_commands(stream: BufReader<TcpStream>, server: Rc<RefCell<ServerState>>) {
     let (tx, mut rx) = mpsc::unbounded_channel::<RedisMessage>();
 
     server

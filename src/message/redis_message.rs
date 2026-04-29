@@ -172,60 +172,55 @@ impl FromIterator<RedisMessage> for RedisMessage {
 mod tests {
     use super::RedisMessage;
 
-    fn parse(input: &[u8]) -> (RedisMessage, usize) {
-        // RedisMessage::parse(input).expect("parse failed")
-        todo!();
+    async fn parse(input: &mut &[u8]) -> RedisMessage {
+        RedisMessage::read_from(input).await.expect("parse failed")
     }
 
-    #[test]
-    fn simple_string() {
-        let (msg, n) = parse(b"+OK\r\n");
+    #[tokio::test]
+    async fn simple_string() {
+        let msg = parse(&mut (b"+OK\r\n" as &[u8])).await;
         assert_eq!(msg, RedisMessage::String("OK".into()));
-        assert_eq!(n, 5);
     }
 
-    #[test]
-    fn error_strips_err_prefix() {
-        let (msg, _) = parse(b"-ERR bad\r\n");
+    #[tokio::test]
+    async fn error_strips_err_prefix() {
+        let msg = parse(&mut (b"-ERR bad\r\n" as &[u8])).await;
         assert_eq!(msg, RedisMessage::Error("bad".into()));
     }
 
-    #[test]
-    fn error_without_err_prefix() {
-        let (msg, _) = parse(b"-WRONGTYPE oops\r\n");
+    #[tokio::test]
+    async fn error_without_err_prefix() {
+        let msg = parse(&mut (b"-WRONGTYPE oops\r\n" as &[u8])).await;
         assert_eq!(msg, RedisMessage::Error("WRONGTYPE oops".into()));
     }
 
-    #[test]
-    fn integer() {
-        let (msg, _) = parse(b":42\r\n");
+    #[tokio::test]
+    async fn integer() {
+        let msg = parse(&mut (b":42\r\n" as &[u8])).await;
         assert_eq!(msg, RedisMessage::Integer(42));
     }
 
-    #[test]
-    fn bulk_string() {
-        let (msg, n) = parse(b"$6\r\nfoobar\r\n");
+    #[tokio::test]
+    async fn bulk_string() {
+        let msg = parse(&mut (b"$6\r\nfoobar\r\n" as &[u8])).await;
         assert_eq!(msg, RedisMessage::Bulk("foobar".into()));
-        assert_eq!(n, 12);
     }
 
-    #[test]
-    fn null_bulk() {
-        let (msg, n) = parse(b"$-1\r\n");
+    #[tokio::test]
+    async fn null_bulk() {
+        let msg = parse(&mut (b"$-1\r\n" as &[u8])).await;
         assert_eq!(msg, RedisMessage::Null);
-        assert_eq!(n, 5);
     }
 
-    #[test]
-    fn null_array() {
-        let (msg, n) = parse(b"*-1\r\n");
+    #[tokio::test]
+    async fn null_array() {
+        let msg = parse(&mut (b"*-1\r\n" as &[u8])).await;
         assert_eq!(msg, RedisMessage::NullArray);
-        assert_eq!(n, 5);
     }
 
-    #[test]
-    fn array_of_bulk_strings() {
-        let (msg, _) = parse(b"*2\r\n$3\r\nfoo\r\n$3\r\nbar\r\n");
+    #[tokio::test]
+    async fn array_of_bulk_strings() {
+        let msg = parse(&mut (b"*2\r\n$3\r\nfoo\r\n$3\r\nbar\r\n" as &[u8])).await;
         assert_eq!(
             msg,
             RedisMessage::Array(vec![
@@ -235,21 +230,21 @@ mod tests {
         );
     }
 
-    #[test]
-    fn truncated_input_errors() {
-        // assert!(RedisMessage::parse(b"$6\r\nfoo").is_err());
+    #[tokio::test]
+    async fn truncated_input_errors() {
+        assert!(RedisMessage::read_from(&mut (b"$6\r\nfoo" as &[u8])).await.is_err());
     }
 
-    #[test]
-    fn empty_input_errors() {
-        // assert!(RedisMessage::parse(b"").is_err());
+    #[tokio::test]
+    async fn empty_input_errors() {
+        assert!(RedisMessage::read_from(&mut (b"" as &[u8])).await.is_err());
     }
 
-    #[test]
-    fn bytes_consumed_allows_pipelining() {
-        let input = b"+OK\r\n+PONG\r\n";
-        let (_, n) = parse(input);
-        let (msg2, _) = parse(&input[n..]);
+    #[tokio::test]
+    async fn bytes_consumed_allows_pipelining() {
+        let mut input: &[u8] = b"+OK\r\n+PONG\r\n";
+        let _ = RedisMessage::read_from(&mut input).await.unwrap();
+        let msg2 = RedisMessage::read_from(&mut input).await.unwrap();
         assert_eq!(msg2, RedisMessage::String("PONG".into()));
     }
 }

@@ -6,7 +6,7 @@ mod state;
 mod stream;
 
 pub use block::Block;
-pub use config::{MasterConfig, ServerConfig, SlaveConfig};
+pub use config::{MasterConfig, ServerConfig, ReplicationState};
 pub use entry::EntryValue;
 pub use list::ListKey;
 pub use state::{ClientState, ServerState};

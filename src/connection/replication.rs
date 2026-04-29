@@ -1,4 +1,4 @@
-use anyhow::Result;
+use anyhow::{Context, Result};
 use std::cell::RefCell;
 use std::rc::Rc;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
@@ -11,34 +11,56 @@ use crate::commands::Ping;
 use crate::commands::ReplConf;
 use crate::connection::client_connection::handle_read_connection;
 use crate::message::ReadResult;
+use crate::server::ReplicationState;
 use crate::server::ServerState;
-use crate::server::SlaveConfig;
 
 pub async fn connect_to_master(
     server: &Rc<RefCell<ServerState>>,
-    slave_config: &SlaveConfig,
+    slave_config: &ReplicationState,
 ) -> Result<(), anyhow::Error> {
     let stream = TcpStream::connect(slave_config.master_addr).await?;
     let state = Rc::clone(server);
     spawn_local(async move {
-        println!(
-            "Connection established with master: {}",
-            stream.peer_addr().unwrap() // fixme someday
-        );
-        match handle_master(stream, state).await {
-            Ok(()) => println!("Finished connection with master"),
-            Err(e) => eprintln!("Connection to master ended: {e}"),
+        let result: anyhow::Result<()> = async {
+            println!(
+                "Connection established with master: {}",
+                stream
+                    .peer_addr()
+                    .expect("Connected stream should have peer address")
+            );
+
+            let mut stream = BufReader::new(stream);
+            start_handshake(&mut stream, &state)
+                .await
+                .context("Failed during handshake with master")?;
+
+            handle_read_connection(CommandSource::Master, stream, state)
+                .await
+                .context("Master connection dropped during command processing")?;
+
+            println!("Finished connection with master");
+            Ok(())
+        }
+        .await;
+
+        if let Err(e) = result {
+            eprintln!("Connection to master ended with error: {:?}", e);
         }
     });
     Ok(())
 }
 
-async fn handle_master(stream: TcpStream, server: Rc<RefCell<ServerState>>) -> Result<()> {
-    let mut stream = BufReader::new(stream);
-
+async fn start_handshake(
+    stream: &mut BufReader<TcpStream>,
+    server: &Rc<RefCell<ServerState>>,
+) -> Result<()> {
+    let mut stream = stream;
     println!("sending ping");
     Ping.to_message().write(stream.get_mut()).await?;
-    println!("received: {}", ReadResult::read(&mut stream).await?.or_panic());
+    println!(
+        "received: {}",
+        ReadResult::read(&mut stream).await?.or_panic()
+    );
 
     println!("sending replconf listening-port");
     let port = server.borrow().config.addr.port().to_string();
@@ -46,14 +68,20 @@ async fn handle_master(stream: TcpStream, server: Rc<RefCell<ServerState>>) -> R
         .to_message()
         .write(stream.get_mut())
         .await?;
-    println!("received: {}", ReadResult::read(&mut stream).await?.or_panic());
+    println!(
+        "received: {}",
+        ReadResult::read(&mut stream).await?.or_panic()
+    );
 
     println!("sending replconf capa");
     ReplConf::new("capa", "psync2")
         .to_message()
         .write(stream.get_mut())
         .await?;
-    println!("received: {}", ReadResult::read(&mut stream).await?.or_panic());
+    println!(
+        "received: {}",
+        ReadResult::read(&mut stream).await?.or_panic()
+    );
 
     println!("sending psync");
     PSync::new("?", -1)
@@ -70,7 +98,8 @@ async fn handle_master(stream: TcpStream, server: Rc<RefCell<ServerState>>) -> R
     // fixme set replicaId
     read_rdb(&mut stream).await?;
 
-    handle_read_connection(CommandSource::Master, stream, server).await
+    // handle_read_connection(CommandSource::Master, stream, server).await
+    Ok(())
 }
 
 // RDB is sent as "$<len>\r\n<binary>" with NO trailing \r\n (unlike normal bulk strings).

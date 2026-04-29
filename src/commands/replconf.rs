@@ -40,7 +40,7 @@ impl ReplConf {
 
     pub fn execute(&self, state: &ServerState) -> RedisMessage {
         match self.key.as_str() {
-            "GETACK" => match state.config.slave_config.as_ref() {
+            "GETACK" => match state.config.replication_state.as_ref() {
                 Some(cfg) => RedisMessage::Array(vec![
                     RedisMessage::Bulk("REPLCONF".to_string()),
                     RedisMessage::Bulk("ACK".to_string()),

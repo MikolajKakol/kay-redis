@@ -1,34 +1,36 @@
-[![progress-banner](https://backend.codecrafters.io/progress/redis/660d12f4-71bd-4a1c-ba0e-1d44fa79e39a)](https://app.codecrafters.io/users/codecrafters-bot?r=2qF)
+# kay-redis
 
-This is a starting point for Rust solutions to the
-["Build Your Own Redis" Challenge](https://codecrafters.io/challenges/redis).
+A toy Redis server written in Rust, built as a hobby project while working through the [CodeCrafters "Build Your Own Redis"](https://codecrafters.io/challenges/redis) challenge.
 
-In this challenge, you'll build a toy Redis clone that's capable of handling
-basic commands like `PING`, `SET` and `GET`. Along the way we'll learn about
-event loops, the Redis protocol and more.
+## Features
 
-**Note**: If you're viewing this repo on GitHub, head over to
-[codecrafters.io](https://codecrafters.io) to try the challenge.
+- **Core commands:** `PING`, `ECHO`, `SET`, `GET`, `INCR`, `TYPE`
+- **Expiry:** `SET ... EX / PX / EXAT / PXAT`
+- **Lists:** `LPUSH`, `RPUSH`, `LPOP`, `LRANGE`, `LLEN`, `BLPOP` (blocking)
+- **Streams:** `XADD`, `XRANGE`, `XREAD` (including blocking reads)
+- **Transactions:** `MULTI`, `EXEC`, `DISCARD`
+- **Replication:** master/replica handshake, `REPLCONF`, `PSYNC`
+- **Protocol:** full RESP (Redis Serialization Protocol) parser
 
-# Passing the first stage
-
-The entry point for your Redis implementation is in `src/main.rs`. Study and
-uncomment the relevant code, and push your changes to pass the first stage:
+## Running locally
 
 ```sh
-git commit -am "pass 1st stage" # any msg
-git push origin master
+cargo build --release
+./target/release/kay-redis --port 6379
 ```
 
-That's all!
+Optionally connect as a replica:
 
-# Stage 2 & beyond
+```sh
+./target/release/kay-redis --port 6380 --replicaof "127.0.0.1 6379"
+```
 
-Note: This section is for stages 2 and beyond.
+Then connect with any Redis client:
 
-1. Ensure you have `cargo (1.94)` installed locally
-1. Run `./your_program.sh` to run your Redis server, which is implemented in
-   `src/main.rs`. This command compiles your Rust project, so it might be slow
-   the first time you run it. Subsequent runs will be fast.
-1. Commit your changes and run `git push origin master` to submit your solution
-   to CodeCrafters. Test output will be streamed to your terminal.
+```sh
+redis-cli -p 6379 PING
+```
+
+## License
+
+MIT

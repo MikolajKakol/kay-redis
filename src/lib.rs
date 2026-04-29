@@ -15,17 +15,23 @@ use server::ServerConfig;
 
 pub use crate::passed_args::PassedArgs;
 use crate::server::MasterConfig;
-use crate::server::SlaveConfig;
+use crate::server::ReplicationState;
+
+fn generate_replid() -> String {
+    use rand::Rng;
+    let mut rng = rand::rng();
+    (0..20).map(|_| format!("{:02x}", rng.random::<u8>())).collect()
+}
 
 pub async fn run(args: PassedArgs) -> Result<()> {
     let local = tokio::task::LocalSet::new();
     let config = ServerConfig {
         master_config: MasterConfig {
-            master_replid: "8371b4fb1155b71f4a04d3e1bc3e18c4a990aeeb".to_string(),
+            master_replid: generate_replid(),
             replica_channels: Vec::new(),
         },
-        slave_config: if let Some(addr) = args.replicaof {
-            Some(SlaveConfig {
+        replication_state: if let Some(addr) = args.replicaof {
+            Some(ReplicationState {
                 master_addr: {
                     let addr = addr.replace("localhost", "127.0.0.1").replace(" ", ":");
                     SocketAddr::from(addr.parse::<SocketAddr>()?)

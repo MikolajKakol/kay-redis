@@ -7,7 +7,7 @@ pub struct ServerConfig {
     pub addr: SocketAddr,
     pub master_repl_offset: u64,
     pub master_config: MasterConfig,
-    pub slave_config: Option<SlaveConfig>,
+    pub replication_state: Option<ReplicationState>,
 }
 
 impl Default for ServerConfig {
@@ -16,7 +16,7 @@ impl Default for ServerConfig {
             addr: "127.0.0.1:6379".parse().unwrap(),
             master_repl_offset: 0,
             master_config: MasterConfig::default(),
-            slave_config: None,
+            replication_state: None,
         }
     }
 }
@@ -37,7 +37,7 @@ impl Default for MasterConfig {
 }
 
 #[derive(Debug)]
-pub struct SlaveConfig {
+pub struct ReplicationState {
     pub master_addr: SocketAddr,
     pub offset: usize,
 }

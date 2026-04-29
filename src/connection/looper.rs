@@ -7,7 +7,7 @@ use tokio::task::spawn_local;
 
 use crate::commands::CommandSource;
 use crate::connection::client_connection::handle_read_connection;
-use crate::connection::slave;
+use crate::connection::replication;
 use crate::server::{ServerConfig, ServerState};
 
 pub async fn looper(config: ServerConfig) -> Result<()> {
@@ -17,8 +17,8 @@ pub async fn looper(config: ServerConfig) -> Result<()> {
     }));
     let listener = TcpListener::bind(server.borrow().config.addr).await?;
 
-    if let Some(slave_config) = &server.borrow().config.slave_config {
-        slave::connect_to_master(&server, slave_config).await?;
+    if let Some(config) = &server.borrow().config.replication_state {
+        replication::connect_to_master(&server, config).await?;
     }
 
     loop {

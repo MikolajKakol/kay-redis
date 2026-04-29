@@ -16,6 +16,7 @@ mod replconf;
 mod rpush;
 mod set;
 mod type_;
+mod wait;
 mod xadd;
 mod xrange;
 mod xread;
@@ -35,8 +36,9 @@ use multi::Multi;
 pub use ping::Ping;
 pub use psync::PSync;
 pub use replconf::ReplConf;
-use rpush::RPush;
-use set::Set;
+pub use rpush::RPush;
+pub use set::Set;
+pub use wait::Wait;
 
 use type_::Type;
 use xadd::XAdd;
@@ -70,6 +72,7 @@ pub enum RedisCommand {
     LLen(LLen),
     LPop(LPop),
     BLPop(BLPop),
+    Wait(Wait),
     XAdd(XAdd),
     XRange(XRange),
     XRead(XRead),
@@ -110,6 +113,7 @@ impl RedisCommand {
             | RedisCommand::Get(_)
             | RedisCommand::LRange(_)
             | RedisCommand::LLen(_)
+            | RedisCommand::Wait(_)
             | RedisCommand::XRange(_)
             | RedisCommand::XRead(_) => false,
         }
@@ -165,6 +169,7 @@ impl RedisCommand {
             RedisCommand::Info(cmd) => Ok(vec![cmd.execute(&*server.borrow())]),
             RedisCommand::ReplConf(cmd) => Ok(vec![cmd.execute(&*server.borrow())]),
             RedisCommand::PSync(cmd) => Ok(cmd.execute(&*server.borrow())),
+            RedisCommand::Wait(cmd) => Ok(vec![cmd.execute(&*server.borrow())]),
             RedisCommand::Multi(multi) => Ok(vec![multi.execute(client_state)]),
             RedisCommand::Exec(cmd) => Ok(vec![
                 cmd.execute(command_source, server, client_state).await,

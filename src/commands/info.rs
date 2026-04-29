@@ -15,7 +15,7 @@ impl Info {
     }
 
     pub fn execute(self, state: &ServerState) -> RedisMessage {
-        let role = match &state.config.slave_config {
+        let role = match &state.config.replication_state {
             Some(_) => "slave",
             None => "master",
         };

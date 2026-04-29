@@ -1,5 +1,5 @@
 mod client_connection;
 mod looper;
-mod slave;
+mod replication;
 
 pub use looper::looper;
