@@ -1,4 +1,5 @@
 use anyhow::{Result, bail};
+use async_recursion::async_recursion;
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
@@ -15,55 +16,52 @@ pub enum RedisMessage {
 }
 
 impl RedisMessage {
-    pub fn read_from<R: AsyncBufRead + Unpin>(
-        stream: &mut R,
-    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<RedisMessage>> + '_>> {
-        Box::pin(async move {
-            let mut type_buf = [0u8; 1];
-            stream.read_exact(&mut type_buf).await?;
-            match type_buf[0] {
-                b'+' => Ok(RedisMessage::String(read_crlf_line(stream).await?)),
-                b'-' => {
-                    let line = read_crlf_line(stream).await?;
-                    let msg = line.strip_prefix("ERR ").unwrap_or(&line).to_string();
-                    Ok(RedisMessage::Error(msg))
-                }
-                b':' => {
-                    let line = read_crlf_line(stream).await?;
-                    let n: i64 = line.parse()?;
-                    anyhow::ensure!(n >= 0, "negative integer not supported: {n}");
-                    Ok(RedisMessage::Integer(n as usize))
-                }
-                b'$' => {
-                    let line = read_crlf_line(stream).await?;
-                    let len: i64 = line.parse()?;
-                    if len == -1 {
-                        return Ok(RedisMessage::Null);
-                    }
-                    anyhow::ensure!(len >= 0, "invalid bulk length: {len}");
-                    let len = len as usize;
-                    let mut data = vec![0u8; len];
-                    stream.read_exact(&mut data).await?;
-                    let mut crlf = [0u8; 2];
-                    stream.read_exact(&mut crlf).await?;
-                    Ok(RedisMessage::Bulk(String::from_utf8(data)?))
-                }
-                b'*' => {
-                    let line = read_crlf_line(stream).await?;
-                    let count: i64 = line.parse()?;
-                    if count == -1 {
-                        return Ok(RedisMessage::NullArray);
-                    }
-                    anyhow::ensure!(count >= 0, "invalid array length: {count}");
-                    let mut items = Vec::with_capacity(count as usize);
-                    for _ in 0..count {
-                        items.push(RedisMessage::read_from(stream).await?);
-                    }
-                    Ok(RedisMessage::Array(items))
-                }
-                b => bail!("unknown RESP type byte: {b:#x}"),
+    #[async_recursion]
+    pub async fn read_from<R: AsyncBufRead + Unpin + Send>(stream: &mut R) -> Result<RedisMessage> {
+        let mut type_buf = [0u8; 1];
+        stream.read_exact(&mut type_buf).await?;
+        match type_buf[0] {
+            b'+' => Ok(RedisMessage::String(read_crlf_line(stream).await?)),
+            b'-' => {
+                let line = read_crlf_line(stream).await?;
+                let msg = line.strip_prefix("ERR ").unwrap_or(&line).to_string();
+                Ok(RedisMessage::Error(msg))
             }
-        })
+            b':' => {
+                let line = read_crlf_line(stream).await?;
+                let n: i64 = line.parse()?;
+                anyhow::ensure!(n >= 0, "negative integer not supported: {n}");
+                Ok(RedisMessage::Integer(n as usize))
+            }
+            b'$' => {
+                let line = read_crlf_line(stream).await?;
+                let len: i64 = line.parse()?;
+                if len == -1 {
+                    return Ok(RedisMessage::Null);
+                }
+                anyhow::ensure!(len >= 0, "invalid bulk length: {len}");
+                let len = len as usize;
+                let mut data = vec![0u8; len];
+                stream.read_exact(&mut data).await?;
+                let mut crlf = [0u8; 2];
+                stream.read_exact(&mut crlf).await?;
+                Ok(RedisMessage::Bulk(String::from_utf8(data)?))
+            }
+            b'*' => {
+                let line = read_crlf_line(stream).await?;
+                let count: i64 = line.parse()?;
+                if count == -1 {
+                    return Ok(RedisMessage::NullArray);
+                }
+                anyhow::ensure!(count >= 0, "invalid array length: {count}");
+                let mut items = Vec::with_capacity(count as usize);
+                for _ in 0..count {
+                    items.push(RedisMessage::read_from(stream).await?);
+                }
+                Ok(RedisMessage::Array(items))
+            }
+            b => bail!("unknown RESP type byte: {b:#x}"),
+        }
     }
 
     pub fn to_bytes(&self) -> Vec<u8> {
@@ -232,7 +230,11 @@ mod tests {
 
     #[tokio::test]
     async fn truncated_input_errors() {
-        assert!(RedisMessage::read_from(&mut (b"$6\r\nfoo" as &[u8])).await.is_err());
+        assert!(
+            RedisMessage::read_from(&mut (b"$6\r\nfoo" as &[u8]))
+                .await
+                .is_err()
+        );
     }
 
     #[tokio::test]

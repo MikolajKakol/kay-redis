@@ -3,8 +3,8 @@ use anyhow::Result;
 
 #[derive(Clone)]
 pub struct Wait {
-    key: String,
-    value: String,
+    _key: String,
+    _value: String,
 }
 
 impl Wait {
@@ -14,12 +14,12 @@ impl Wait {
         }
 
         Ok(Wait {
-            key: args[1].clone(),
-            value: args[2].clone(),
+            _key: args[1].clone(),
+            _value: args[2].clone(),
         })
     }
 
-    pub fn execute(&self, state: &ServerState) -> RedisMessage {
+    pub fn execute(&self, _state: &ServerState) -> RedisMessage {
         RedisMessage::Integer(0)
     }
 }
