@@ -131,6 +131,7 @@ impl RedisCommand {
             "INFO" => Ok(RedisCommand::Info(Info::parse(&args)?)),
             "REPLCONF" => Ok(RedisCommand::ReplConf(ReplConf::parse(&args)?)),
             "PSYNC" => Ok(RedisCommand::PSync(PSync::parse(&args)?)),
+            "WAIT" => Ok(RedisCommand::Wait(Wait::parse(&args)?)),
             "MULTI" => Ok(RedisCommand::Multi(Multi::parse(&args)?)),
             "EXEC" => Ok(RedisCommand::Exec(Exec::parse(&args)?)),
             "DISCARD" => Ok(RedisCommand::Discard(Discard::parse(&args)?)),
