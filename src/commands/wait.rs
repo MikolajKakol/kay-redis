@@ -19,8 +19,8 @@ impl Wait {
         })
     }
 
-    pub fn execute(&self, _state: &ServerState) -> RedisMessage {
-        RedisMessage::Integer(0)
+    pub fn execute(&self, state: &ServerState) -> RedisMessage {
+        RedisMessage::Integer(state.config.master_config.replica_channels.len())
     }
 }
 
