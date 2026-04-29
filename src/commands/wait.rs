@@ -20,7 +20,7 @@ impl Wait {
     }
 
     pub fn execute(&self, state: &ServerState) -> RedisMessage {
-        RedisMessage::String("OK".to_string())
+        RedisMessage::Integer(0)
     }
 }
 
