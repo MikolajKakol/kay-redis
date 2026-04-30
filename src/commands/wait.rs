@@ -27,6 +27,12 @@ impl Wait {
     }
 
     pub async fn execute(self, server: Rc<RefCell<ServerState>>) -> Result<RedisMessage> {
+        let my_offset = server.borrow().config.master_config.master_repl_offset;
+        if my_offset == 0 {
+            let replica_count = server.borrow().config.master_config.replica_offset.len();
+            return Ok(RedisMessage::Integer(replica_count));
+        }
+
         server
             .borrow_mut()
             .config
