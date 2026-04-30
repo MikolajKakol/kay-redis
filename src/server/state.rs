@@ -2,7 +2,7 @@ use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
 use tokio::sync::Notify;
 
-use crate::commands::RedisCommand;
+use crate::command::RedisCommand;
 use super::{EntryValue, ListKey, StreamEntry, StreamKey};
 use super::config::ServerConfig;
 

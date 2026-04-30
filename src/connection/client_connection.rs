@@ -5,7 +5,7 @@ use tokio::task::spawn_local;
 use tokio::{net::TcpStream, sync::mpsc, sync::watch};
 
 use crate::{
-    commands::{CommandSource, RedisCommand},
+    command::{CommandSource, RedisCommand},
     message::{ReadResult, RedisMessage},
     server::{ClientState, ServerState},
 };

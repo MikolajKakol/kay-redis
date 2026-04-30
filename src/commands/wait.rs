@@ -1,4 +1,4 @@
-use crate::{commands::ReplConf, message::RedisMessage, server::ServerState};
+use crate::{commands::replconf::ReplConf, message::RedisMessage, server::ServerState};
 use anyhow::Result;
 use futures::stream::{FuturesUnordered, StreamExt};
 use std::{
@@ -82,5 +82,4 @@ impl Wait {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
 }

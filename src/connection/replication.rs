@@ -5,10 +5,10 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
 use tokio::net::TcpStream;
 use tokio::task::spawn_local;
 
-use crate::commands::CommandSource;
-use crate::commands::PSync;
-use crate::commands::Ping;
-use crate::commands::ReplConf;
+use crate::command::CommandSource;
+use crate::commands::psync::PSync;
+use crate::commands::ping::Ping;
+use crate::commands::replconf::ReplConf;
 use crate::connection::client_connection::handle_read_connection;
 use crate::message::ReadResult;
 use crate::server::ReplicationState;

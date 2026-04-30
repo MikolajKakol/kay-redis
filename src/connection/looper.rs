@@ -5,7 +5,7 @@ use tokio::io::BufReader;
 use tokio::net::TcpListener;
 use tokio::task::spawn_local;
 
-use crate::commands::CommandSource;
+use crate::command::CommandSource;
 use crate::connection::client_connection::handle_read_connection;
 use crate::connection::replication;
 use crate::server::{ServerConfig, ServerState};

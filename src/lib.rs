@@ -1,3 +1,4 @@
+mod command;
 mod commands;
 mod connection;
 mod message;
