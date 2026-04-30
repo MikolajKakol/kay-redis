@@ -19,7 +19,7 @@ impl Subscribe {
 
     pub async fn execute(self, _state: &mut ServerState) -> RedisMessage {
         RedisMessage::Array(vec![
-            RedisMessage::Bulk("SUBSCRIBE".to_string()),
+            RedisMessage::Bulk("subscribe".to_string()),
             RedisMessage::Bulk(self.channel),
             RedisMessage::Integer(1),
         ])
