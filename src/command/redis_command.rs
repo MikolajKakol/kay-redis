@@ -22,6 +22,7 @@ use crate::commands::replconf::ReplConf;
 use crate::commands::keys::Keys;
 use crate::commands::rpush::RPush;
 use crate::commands::set::Set;
+use crate::commands::subscribe::Subscribe;
 use crate::commands::type_::Type;
 use crate::commands::wait::Wait;
 use crate::commands::xadd::XAdd;
@@ -56,6 +57,7 @@ pub enum RedisCommand {
     XAdd(XAdd),
     XRange(XRange),
     XRead(XRead),
+    Subscribe(Subscribe),
 }
 
 impl RedisCommand {
@@ -92,7 +94,8 @@ impl RedisCommand {
             | RedisCommand::LLen(_)
             | RedisCommand::Wait(_)
             | RedisCommand::XRange(_)
-            | RedisCommand::XRead(_) => false,
+            | RedisCommand::XRead(_)
+            | RedisCommand::Subscribe(_) => false,
         }
     }
 
@@ -114,6 +117,7 @@ impl RedisCommand {
             "EXEC" => Ok(RedisCommand::Exec(Exec::parse(&args)?)),
             "DISCARD" => Ok(RedisCommand::Discard(Discard::parse(&args)?)),
             "SET" => Ok(RedisCommand::Set(Set::parse(&args)?)),
+            "INCR" => Ok(RedisCommand::Incr(Incr::parse(&args)?)),
             "GET" => Ok(RedisCommand::Get(Get::parse(&args)?)),
             "KEYS" => Ok(RedisCommand::Keys(Keys::parse(&args)?)),            
             "RPUSH" => Ok(RedisCommand::RPush(RPush::parse(&args)?)),
@@ -125,7 +129,7 @@ impl RedisCommand {
             "XADD" => Ok(RedisCommand::XAdd(XAdd::parse(&args)?)),
             "XRANGE" => Ok(RedisCommand::XRange(XRange::parse(&args)?)),
             "XREAD" => Ok(RedisCommand::XRead(XRead::parse(&args)?)),
-            "INCR" => Ok(RedisCommand::Incr(Incr::parse(&args)?)),
+            "SUBSCRIBE" => Ok(RedisCommand::Subscribe(Subscribe::parse(&args)?)),
             cmd => bail!("Unknown command: {cmd}"),
         }
     }
@@ -169,6 +173,7 @@ impl RedisCommand {
             RedisCommand::XAdd(cmd) => Ok(vec![cmd.execute(&mut *server.borrow_mut())]),
             RedisCommand::XRange(cmd) => Ok(vec![cmd.execute(&*server.borrow())]),
             RedisCommand::XRead(cmd) => Ok(vec![cmd.execute(server).await?]),
+            RedisCommand::Subscribe(cmd) => Ok(vec![cmd.execute(&mut *server.borrow_mut()).await]),
         }
     }
 }
