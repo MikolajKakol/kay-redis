@@ -28,7 +28,9 @@ pub async fn run(args: PassedArgs) -> Result<()> {
     let config = ServerConfig {
         master_config: MasterConfig {
             master_replid: generate_replid(),
+            master_repl_offset: 0,
             replica_channels: Vec::new(),
+            replica_offset: Vec::new(),
         },
         replication_state: if let Some(addr) = args.replicaof {
             Some(ReplicationState {
@@ -36,13 +38,11 @@ pub async fn run(args: PassedArgs) -> Result<()> {
                     let addr = addr.replace("localhost", "127.0.0.1").replace(" ", ":");
                     SocketAddr::from(addr.parse::<SocketAddr>()?)
                 },
-                offset: 0,
             })
         } else {
             None
         },
         addr: SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), args.port),
-        master_repl_offset: 0,
     };
     local.run_until(looper(config)).await
 }

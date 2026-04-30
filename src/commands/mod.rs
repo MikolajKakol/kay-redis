@@ -170,7 +170,7 @@ impl RedisCommand {
             RedisCommand::Info(cmd) => Ok(vec![cmd.execute(&*server.borrow())]),
             RedisCommand::ReplConf(cmd) => Ok(vec![cmd.execute(&*server.borrow())]),
             RedisCommand::PSync(cmd) => Ok(cmd.execute(&*server.borrow())),
-            RedisCommand::Wait(cmd) => Ok(vec![cmd.execute(&*server.borrow())]),
+            RedisCommand::Wait(cmd) => Ok(vec![cmd.execute(server.clone()).await?]),
             RedisCommand::Multi(multi) => Ok(vec![multi.execute(client_state)]),
             RedisCommand::Exec(cmd) => Ok(vec![
                 cmd.execute(command_source, server, client_state).await,
@@ -184,7 +184,7 @@ impl RedisCommand {
             RedisCommand::RPush(cmd) => Ok(vec![cmd.execute(&mut *server.borrow_mut())]),
             RedisCommand::LPush(cmd) => Ok(vec![cmd.execute(&mut *server.borrow_mut())]),
             RedisCommand::LPop(cmd) => Ok(vec![cmd.execute(&mut *server.borrow_mut())]),
-            RedisCommand::BLPop(cmd) => Ok(vec![cmd.execute(server).await?]),
+            RedisCommand::BLPop(cmd) => Ok(vec![cmd.execute(server.clone()).await?]),
             RedisCommand::XAdd(cmd) => Ok(vec![cmd.execute(&mut *server.borrow_mut())]),
             RedisCommand::XRange(cmd) => Ok(vec![cmd.execute(&*server.borrow())]),
             RedisCommand::XRead(cmd) => Ok(vec![cmd.execute(server).await?]),

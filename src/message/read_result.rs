@@ -9,7 +9,7 @@ pub enum ReadResult {
 }
 
 impl ReadResult {
-    pub async fn read<R: AsyncBufRead + Unpin + Send>(stream: &mut R) -> Result<ReadResult> {
+    pub async fn read<R: AsyncBufRead + Unpin>(stream: &mut R) -> Result<ReadResult> {
         match RedisMessage::read_from(stream).await {
             Ok(msg) => Ok(ReadResult::Message(msg)),
             Err(e) => {

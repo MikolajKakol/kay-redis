@@ -1,10 +1,17 @@
-use crate::{message::RedisMessage, server::ServerState};
+use crate::{commands::ReplConf, message::RedisMessage, server::ServerState};
 use anyhow::Result;
+use futures::stream::{FuturesUnordered, StreamExt};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+    time::Duration,
+};
+use tokio::sync::watch;
 
 #[derive(Clone)]
 pub struct Wait {
-    _key: String,
-    _value: String,
+    replica_count: usize,
+    timeout: Duration,
 }
 
 impl Wait {
@@ -14,13 +21,56 @@ impl Wait {
         }
 
         Ok(Wait {
-            _key: args[1].clone(),
-            _value: args[2].clone(),
+            replica_count: args[1].parse()?,
+            timeout: Duration::from_millis(args[2].parse::<u64>()?),
         })
     }
 
-    pub fn execute(&self, state: &ServerState) -> RedisMessage {
-        RedisMessage::Integer(state.config.master_config.replica_channels.len())
+    pub async fn execute(self, server: Rc<RefCell<ServerState>>) -> Result<RedisMessage> {
+        server
+            .borrow_mut()
+            .config
+            .master_config
+            .replica_channels
+            .retain(|ch| ch.send(ReplConf::new("GETACK", "*").to_message()).is_ok());
+
+        let acked = Rc::new(Cell::new(0usize));
+
+        tokio::select! {
+            _ = Wait::count_from_replicas(&server, self.replica_count, acked.clone()) => {}
+            _ = tokio::time::sleep(self.timeout) => {}
+        };
+
+        Ok(RedisMessage::Integer(acked.get()))
+    }
+
+    async fn count_from_replicas(
+        server: &Rc<RefCell<ServerState>>,
+        target: usize,
+        acked: Rc<Cell<usize>>,
+    ) {
+        let my_offset = server.borrow().config.master_config.master_repl_offset;
+
+        let mut receivers: Vec<watch::Receiver<usize>> = server
+            .borrow()
+            .config
+            .master_config
+            .replica_offset
+            .iter()
+            .cloned()
+            .collect();
+
+        let mut futs: FuturesUnordered<_> = receivers
+            .iter_mut()
+            .map(|rx| rx.wait_for(|offset| *offset >= my_offset))
+            .collect();
+
+        while let Some(Ok(_)) = futs.next().await {
+            acked.set(acked.get() + 1);
+            if acked.get() >= target {
+                return;
+            }
+        }
     }
 }
 

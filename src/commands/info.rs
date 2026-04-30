@@ -20,7 +20,7 @@ impl Info {
             None => "master",
         };
         let master_replid = &state.config.master_config.master_replid;
-        let master_repl_offset = state.config.master_repl_offset;
+        let master_repl_offset = state.config.master_config.master_repl_offset;
         RedisMessage::Bulk(format!(
             "role:{role}\n\
             master_replid:{master_replid}\n\

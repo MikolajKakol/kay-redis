@@ -22,12 +22,12 @@ pub async fn looper(config: ServerConfig) -> Result<()> {
     }
 
     loop {
-        let (stream, _) = listener.accept().await?;
+        let (stream, peer_addr) = listener.accept().await?;
         let state = Rc::clone(&server);
         spawn_local(async move {
             println!(
                 "Connection established with client: {}",
-                stream.peer_addr().unwrap(), // fixme someday
+                peer_addr,
             );
             match handle_read_connection(CommandSource::Client, BufReader::new(stream), state).await {
                 Ok(()) => println!("Client closed"),

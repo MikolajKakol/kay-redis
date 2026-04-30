@@ -40,14 +40,11 @@ impl ReplConf {
 
     pub fn execute(&self, state: &ServerState) -> RedisMessage {
         match self.key.as_str() {
-            "GETACK" => match state.config.replication_state.as_ref() {
-                Some(cfg) => RedisMessage::Array(vec![
-                    RedisMessage::Bulk("REPLCONF".to_string()),
-                    RedisMessage::Bulk("ACK".to_string()),
-                    RedisMessage::Bulk(format!("{}", cfg.offset)),
-                ]),
-                None => RedisMessage::Error("must have slave configuration".to_string()),
-            },
+            "GETACK" => RedisMessage::Array(vec![
+                RedisMessage::Bulk("REPLCONF".to_string()),
+                RedisMessage::Bulk("ACK".to_string()),
+                RedisMessage::Bulk(format!("{}", state.config.master_config.master_repl_offset)),
+            ]),
             _ => RedisMessage::String("OK".to_string()),
         }
     }

@@ -29,7 +29,7 @@ impl BLPop {
         })
     }
 
-    pub async fn execute(self, server: &Rc<RefCell<ServerState>>) -> Result<RedisMessage> {
+    pub async fn execute(self, server: Rc<RefCell<ServerState>>) -> Result<RedisMessage> {
         loop {
             let popped = server
                 .borrow_mut()
@@ -132,7 +132,7 @@ mod tests {
             key: ListKey("k".to_string()),
             block: Block::Infinite,
         };
-        let result = cmd.execute(&server).await.unwrap();
+        let result = cmd.execute(server.clone()).await.unwrap();
         assert_eq!(
             result,
             RedisMessage::Array(vec![
@@ -154,7 +154,7 @@ mod tests {
             key: ListKey("k".to_string()),
             block: Block::Infinite,
         };
-        cmd.execute(&server).await.unwrap();
+        cmd.execute(server.clone()).await.unwrap();
         assert!(
             !server
                 .borrow()
@@ -196,7 +196,7 @@ mod tests {
                     key: ListKey("k".to_string()),
                     block: Block::Infinite,
                 };
-                let result = cmd.execute(&server).await.unwrap();
+                let result = cmd.execute(server.clone()).await.unwrap();
                 assert_eq!(
                     result,
                     RedisMessage::Array(vec![
@@ -257,7 +257,7 @@ mod tests {
                     key: ListKey("k".to_string()),
                     block: Block::Infinite,
                 };
-                let result = cmd.execute(&server).await.unwrap();
+                let result = cmd.execute(server.clone()).await.unwrap();
                 assert_ne!(
                     result,
                     RedisMessage::NullArray,
@@ -284,7 +284,7 @@ mod tests {
             key: ListKey("k".to_string()),
             block: Block::Finite(Duration::from_millis(50)),
         };
-        let result = cmd.execute(&server).await.unwrap();
+        let result = cmd.execute(server.clone()).await.unwrap();
         assert_eq!(result, RedisMessage::NullArray);
     }
 
@@ -317,7 +317,7 @@ mod tests {
                     key: ListKey("k".to_string()),
                     block: Block::Finite(Duration::from_secs(5)),
                 };
-                let result = cmd.execute(&server).await.unwrap();
+                let result = cmd.execute(server.clone()).await.unwrap();
                 assert_eq!(
                     result,
                     RedisMessage::Array(vec![

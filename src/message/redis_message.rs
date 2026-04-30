@@ -1,7 +1,6 @@
 use anyhow::{Result, bail};
 use async_recursion::async_recursion;
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpStream;
 
 #[derive(Debug, PartialEq, Clone)]
 pub enum RedisMessage {
@@ -16,8 +15,9 @@ pub enum RedisMessage {
 }
 
 impl RedisMessage {
-    #[async_recursion]
-    pub async fn read_from<R: AsyncBufRead + Unpin + Send>(stream: &mut R) -> Result<RedisMessage> {
+
+    #[async_recursion(?Send)]
+    pub async fn read_from<R: AsyncBufRead + Unpin>(stream: &mut R) -> Result<RedisMessage> {
         let mut type_buf = [0u8; 1];
         stream.read_exact(&mut type_buf).await?;
         match type_buf[0] {
@@ -87,7 +87,7 @@ impl RedisMessage {
         }
     }
 
-    pub async fn write(self, stream: &mut TcpStream) -> Result<()> {
+    pub async fn write<R: AsyncWriteExt + Unpin>(&self, stream: &mut R) -> Result<()> {
         stream.write_all(&self.to_bytes()).await?;
         Ok(())
     }
