@@ -20,7 +20,7 @@ impl Config {
 
     pub fn execute(self, state: &ServerState) -> RedisMessage {
         RedisMessage::Array(vec![
-            RedisMessage::Bulk(self.action.clone()),
+            RedisMessage::Bulk(self.param.clone()),
             RedisMessage::Bulk(state.config.dbfilename.as_path().to_string_lossy().to_string()),
         ])
     }
