@@ -45,8 +45,8 @@ async fn create_state(config: ServerConfig) -> ServerState {
 }
 
 async fn read_rdb(path: &PathBuf) -> Result<rdb::RdbFile> {
-    let file = File::open(path).await?;
-    let mut buf = String::new();
-    BufReader::new(file).read_to_string(&mut buf).await?;
-    Ok(rdb::parse(buf.as_bytes())?)
+    let mut file = File::open(path).await?;
+    let mut buf = Vec::new();
+    file.read_to_end(&mut buf).await?;
+    Ok(rdb::parse(buf.as_slice())?)
 }
