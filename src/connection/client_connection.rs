@@ -37,7 +37,7 @@ pub async fn handle_read_connection(
                             break;
                         }
 
-                        if command.is_write_command() {
+                        if command_source == CommandSource::Master || command.is_write_command() {
                             server.borrow_mut().config.master_config.master_repl_offset +=
                                 msg.to_bytes().len();
                         }
