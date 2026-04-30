@@ -142,7 +142,7 @@ impl RedisCommand {
             RedisCommand::Ping(cmd) => Ok(vec![cmd.execute()]),
             RedisCommand::Echo(cmd) => Ok(vec![cmd.execute()]),
             RedisCommand::Type(cmd) => Ok(vec![cmd.execute(&*server.borrow())]),
-            RedisCommand::Config(cmd) => Ok(vec![cmd.execute()]),
+            RedisCommand::Config(cmd) => Ok(vec![cmd.execute(&*server.borrow())]),
             RedisCommand::Info(cmd) => Ok(vec![cmd.execute(&*server.borrow())]),
             RedisCommand::ReplConf(cmd) => Ok(vec![cmd.execute(&*server.borrow())]),
             RedisCommand::PSync(cmd) => Ok(cmd.execute(&*server.borrow())),

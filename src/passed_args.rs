@@ -9,4 +9,8 @@ pub struct PassedArgs {
     /// for replica usage an address of master
     #[arg(long)]
     pub replicaof: Option<String>,
+    #[arg(long)]
+    pub dir: Option<String>,
+    #[arg(long)]
+    pub dbfilename: Option<String>,
 }

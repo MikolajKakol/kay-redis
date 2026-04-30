@@ -11,10 +11,7 @@ use crate::connection::replication;
 use crate::server::{ServerConfig, ServerState};
 
 pub async fn looper(config: ServerConfig) -> Result<()> {
-    let server = Rc::new(RefCell::new(ServerState {
-        config,
-        ..Default::default()
-    }));
+    let server = Rc::new(RefCell::new(ServerState::new(config)));
     let listener = TcpListener::bind(server.borrow().config.addr).await?;
 
     if let Some(config) = &server.borrow().config.replication_state {

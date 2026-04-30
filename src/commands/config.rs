@@ -1,4 +1,4 @@
-use crate::message::RedisMessage;
+use crate::{message::RedisMessage, server::ServerState};
 use anyhow::{Result, bail};
 
 #[derive(Clone)]
@@ -17,10 +17,11 @@ impl Config {
             param: args[1].clone(),
         })
     }
-    pub fn execute(&self) -> RedisMessage {
+
+    pub fn execute(self, state: &ServerState) -> RedisMessage {
         RedisMessage::Array(vec![
             RedisMessage::Bulk(self.action.clone()),
-            RedisMessage::Bulk("/tmp/redis-data".to_string()),
+            RedisMessage::Bulk(state.config.dbfilename.as_path().to_string_lossy().to_string()),
         ])
     }
 }

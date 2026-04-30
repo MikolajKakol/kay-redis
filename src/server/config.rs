@@ -1,4 +1,5 @@
 use std::net::SocketAddr;
+use std::path::PathBuf;
 use tokio::sync::mpsc;
 use tokio::sync::watch;
 use crate::message::RedisMessage;
@@ -8,16 +9,8 @@ pub struct ServerConfig {
     pub addr: SocketAddr,
     pub master_config: MasterConfig,
     pub replication_state: Option<ReplicationState>,
-}
-
-impl Default for ServerConfig {
-    fn default() -> Self {
-        Self {
-            addr: "127.0.0.1:6379".parse().unwrap(),
-            master_config: MasterConfig::default(),
-            replication_state: None,
-        }
-    }
+    pub dir: PathBuf,
+    pub dbfilename: PathBuf,
 }
 
 #[derive(Debug)]
