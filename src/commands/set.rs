@@ -1,5 +1,5 @@
 use crate::message::RedisMessage;
-use crate::server::{EntryValue, ServerState};
+use crate::server::{RdbEntry, ServerState};
 use crate::util::time::current_time_ms;
 use anyhow::{Result, bail};
 
@@ -35,9 +35,9 @@ impl Set {
     pub fn execute(self, state: &mut ServerState) -> RedisMessage {
         state.values.insert(
             self.key.clone(),
-            EntryValue {
+            RdbEntry {
                 value: self.value.clone(),
-                expiry: self.expiry,
+                expiry_ms: self.expiry,
             },
         );
         RedisMessage::String("OK".to_string())
@@ -168,7 +168,7 @@ mod tests {
             expiry: Some(12345),
         };
         cmd.execute(&mut state);
-        assert_eq!(state.values["key"].expiry, Some(12345));
+        assert_eq!(state.values["key"].expiry_ms, Some(12345));
     }
 
     #[test]
@@ -180,6 +180,6 @@ mod tests {
             expiry: None,
         };
         cmd.execute(&mut state);
-        assert_eq!(state.values["key"].expiry, None);
+        assert_eq!(state.values["key"].expiry_ms, None);
     }
 }

@@ -3,7 +3,7 @@ use anyhow::{Result, bail};
 
 #[derive(Clone)]
 pub struct Config {
-    pub action: String,
+    pub _action: String,
     pub param: String,
 }
 
@@ -13,7 +13,7 @@ impl Config {
             bail!("ECHO requires a message");
         }
         Ok(Config {
-            action: args[1].clone(),
+            _action: args[1].clone(),
             param: args[2].clone(),
         })
     }

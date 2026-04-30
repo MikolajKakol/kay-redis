@@ -32,96 +32,69 @@ impl Type {
     }
 }
 
-// #[cfg(test)]
-// mod tests {
-//     use super::Type;
-//     use crate::response::RedisResponse;
-//     use crate::server::{EntryValue, ServerState};
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::message::RedisMessage;
+    use crate::server::{RdbEntry, ListKey, ServerState, StreamEntry, StreamKey};
+    use std::collections::VecDeque;
 
-//     fn args(s: &[&str]) -> Vec<String> {
-//         s.iter().map(|s| s.to_string()).collect()
-//     }
+    fn args(s: &[&str]) -> Vec<String> {
+        s.iter().map(|s| s.to_string()).collect()
+    }
 
-//     fn state_with_entry(key: &str, value: &str, expiry: Option<u64>) -> ServerState {
-//         let mut state = ServerState::default();
-//         state.values.insert(
-//             key.to_string(),
-//             EntryValue {
-//                 value: value.to_string(),
-//                 expiry,
-//             },
-//         );
-//         state
-//     }
+    // ── parse ────────────────────────────────────────────────────────────────
 
-//     #[test]
-//     fn parse_valid() {
-//         let cmd = Get::parse(&args(&["GET", "mykey"])).unwrap();
-//         assert_eq!(cmd.key, "mykey");
-//     }
+    #[test]
+    fn parse_valid() {
+        let cmd = Type::parse(&args(&["TYPE", "mykey"])).unwrap();
+        assert_eq!(cmd.key, "mykey");
+    }
 
-//     #[test]
-//     fn parse_missing_key_returns_error() {
-//         assert!(Get::parse(&args(&["GET"])).is_err());
-//     }
+    #[test]
+    fn parse_missing_key_returns_error() {
+        assert!(Type::parse(&args(&["TYPE"])).is_err());
+    }
 
-//     #[test]
-//     fn parse_empty_args_returns_error() {
-//         assert!(Get::parse(&args(&[])).is_err());
-//     }
+    // ── execute ──────────────────────────────────────────────────────────────
 
-//     #[test]
-//     fn execute_returns_bulk_for_existing_key() {
-//         let state = state_with_entry("mykey", "hello", None);
-//         let cmd = Get {
-//             key: "mykey".to_string(),
-//         };
-//         assert_eq!(
-//             cmd.execute(&state),
-//             RedisResponse::Bulk("hello".to_string())
-//         );
-//     }
+    #[test]
+    fn execute_returns_none_for_missing_key() {
+        let state = ServerState::default();
+        let cmd = Type { key: "missing".to_string() };
+        assert_eq!(cmd.execute(&state), RedisMessage::String("none".to_string()));
+    }
 
-//     #[test]
-//     fn execute_returns_null_for_missing_key() {
-//         let state = ServerState::default();
-//         let cmd = Get {
-//             key: "missing".to_string(),
-//         };
-//         assert_eq!(cmd.execute(&state), RedisResponse::Null);
-//     }
+    #[test]
+    fn execute_returns_string_for_string_key() {
+        let mut state = ServerState::default();
+        state.values.insert(
+            "k".to_string(),
+            RdbEntry { value: "hello".to_string(), expiry_ms: None },
+        );
+        let cmd = Type { key: "k".to_string() };
+        assert_eq!(cmd.execute(&state), RedisMessage::String("string".to_string()));
+    }
 
-//     #[test]
-//     fn execute_returns_null_for_expired_key() {
-//         // expiry timestamp 0 is always in the past
-//         let state = state_with_entry("mykey", "hello", Some(0));
-//         let cmd = Get {
-//             key: "mykey".to_string(),
-//         };
-//         assert_eq!(cmd.execute(&state), RedisResponse::Null);
-//     }
+    #[test]
+    fn execute_returns_list_for_list_key() {
+        let mut state = ServerState::default();
+        state
+            .list_values
+            .insert(ListKey("k".to_string()), VecDeque::from(["a".to_string()]));
+        let cmd = Type { key: "k".to_string() };
+        assert_eq!(cmd.execute(&state), RedisMessage::String("list".to_string()));
+    }
 
-//     #[test]
-//     fn execute_returns_value_when_not_expired() {
-//         let state = state_with_entry("mykey", "hello", Some(u64::MAX));
-//         let cmd = Get {
-//             key: "mykey".to_string(),
-//         };
-//         assert_eq!(
-//             cmd.execute(&state),
-//             RedisResponse::Bulk("hello".to_string())
-//         );
-//     }
-
-//     #[test]
-//     fn execute_returns_value_when_no_expiry() {
-//         let state = state_with_entry("mykey", "hello", None);
-//         let cmd = Get {
-//             key: "mykey".to_string(),
-//         };
-//         assert_eq!(
-//             cmd.execute(&state),
-//             RedisResponse::Bulk("hello".to_string())
-//         );
-//     }
-// }
+    #[test]
+    fn execute_returns_stream_for_stream_key() {
+        let mut state = ServerState::default();
+        state
+            .stream_values
+            .entry(StreamKey("k".to_string()))
+            .or_default()
+            .push(StreamEntry::new(1, 0, vec![("f".to_string(), "v".to_string())]));
+        let cmd = Type { key: "k".to_string() };
+        assert_eq!(cmd.execute(&state), RedisMessage::String("stream".to_string()));
+    }
+}

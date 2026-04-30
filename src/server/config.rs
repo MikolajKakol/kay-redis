@@ -32,6 +32,18 @@ impl Default for MasterConfig {
     }
 }
 
+impl Default for ServerConfig {
+    fn default() -> Self {
+        Self {
+            addr: "127.0.0.1:6379".parse().unwrap(),
+            master_config: MasterConfig::default(),
+            replication_state: None,
+            dir: PathBuf::from("."),
+            dbfilename: PathBuf::from(""),
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct ReplicationState {
     pub master_addr: SocketAddr,

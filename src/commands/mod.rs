@@ -10,6 +10,7 @@ pub mod llen;
 pub mod lpop;
 pub mod lpush;
 pub mod lrange;
+pub mod keys;
 pub mod multi;
 pub mod ping;
 pub mod psync;

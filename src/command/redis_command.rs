@@ -19,6 +19,7 @@ use crate::commands::multi::Multi;
 use crate::commands::ping::Ping;
 use crate::commands::psync::PSync;
 use crate::commands::replconf::ReplConf;
+use crate::commands::keys::Keys;
 use crate::commands::rpush::RPush;
 use crate::commands::set::Set;
 use crate::commands::type_::Type;
@@ -43,6 +44,7 @@ pub enum RedisCommand {
     Discard(Discard),
     Set(Set),
     Get(Get),
+    Keys(Keys),
     Incr(Incr),
     RPush(RPush),
     LPush(LPush),
@@ -85,6 +87,7 @@ impl RedisCommand {
             | RedisCommand::Exec(_)
             | RedisCommand::Discard(_)
             | RedisCommand::Get(_)
+            | RedisCommand::Keys(_)
             | RedisCommand::LRange(_)
             | RedisCommand::LLen(_)
             | RedisCommand::Wait(_)
@@ -112,6 +115,7 @@ impl RedisCommand {
             "DISCARD" => Ok(RedisCommand::Discard(Discard::parse(&args)?)),
             "SET" => Ok(RedisCommand::Set(Set::parse(&args)?)),
             "GET" => Ok(RedisCommand::Get(Get::parse(&args)?)),
+            "KEYS" => Ok(RedisCommand::Keys(Keys::parse(&args)?)),            
             "RPUSH" => Ok(RedisCommand::RPush(RPush::parse(&args)?)),
             "LPUSH" => Ok(RedisCommand::LPush(LPush::parse(&args)?)),
             "LRANGE" => Ok(RedisCommand::LRange(LRange::parse(&args)?)),
@@ -155,6 +159,7 @@ impl RedisCommand {
             RedisCommand::Set(cmd) => Ok(vec![cmd.execute(&mut *server.borrow_mut())]),
             RedisCommand::Incr(cmd) => Ok(vec![cmd.execute(&mut *server.borrow_mut())]),
             RedisCommand::Get(cmd) => Ok(vec![cmd.execute(&*server.borrow())]),
+            RedisCommand::Keys(cmd) => Ok(vec![cmd.execute(&*server.borrow())]),
             RedisCommand::LRange(cmd) => Ok(vec![cmd.execute(&*server.borrow())]),
             RedisCommand::LLen(cmd) => Ok(vec![cmd.execute(&*server.borrow())]),
             RedisCommand::RPush(cmd) => Ok(vec![cmd.execute(&mut *server.borrow_mut())]),

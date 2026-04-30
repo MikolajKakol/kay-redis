@@ -1,5 +1,5 @@
 use crate::message::RedisMessage;
-use crate::server::EntryValue;
+use crate::server::RdbEntry;
 use crate::server::ServerState;
 use anyhow::{Result, bail};
 
@@ -22,9 +22,9 @@ impl Incr {
         let entry = state
             .values
             .entry(self.key.clone())
-            .or_insert_with(|| EntryValue {
+            .or_insert_with(|| RdbEntry {
                 value: "0".to_string(),
-                expiry: None,
+                expiry_ms: None,
             });
         let n: usize = match entry.value.parse() {
             Ok(n) => n,
@@ -41,7 +41,7 @@ impl Incr {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::server::EntryValue;
+    use crate::server::RdbEntry;
 
     fn args(s: &[&str]) -> Vec<String> {
         s.iter().map(|s| s.to_string()).collect()
@@ -51,9 +51,9 @@ mod tests {
         let mut state = ServerState::default();
         state.values.insert(
             key.to_string(),
-            EntryValue {
+            RdbEntry {
                 value: value.to_string(),
-                expiry: None,
+                expiry_ms: None,
             },
         );
         state

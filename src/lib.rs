@@ -3,6 +3,7 @@ mod commands;
 mod connection;
 mod message;
 mod passed_args;
+pub mod rdb;
 mod server;
 mod util;
 

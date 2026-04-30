@@ -38,4 +38,34 @@ impl Exec {
 }
 
 #[cfg(test)]
-mod tests {}
+mod tests {
+    use super::*;
+    use crate::command::CommandSource;
+    use crate::server::ServerState;
+
+    fn args(s: &[&str]) -> Vec<String> {
+        s.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn parse_valid() {
+        assert!(Exec::parse(&args(&["EXEC"])).is_ok());
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn execute_without_multi_returns_error() {
+        let state = Rc::new(RefCell::new(ServerState::default()));
+        let mut client_state = ClientState::default();
+        let result = Exec {}.execute(CommandSource::Client, &state, &mut client_state).await;
+        assert_eq!(result, RedisMessage::Error("EXEC without MULTI".to_string()));
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn execute_empty_queue_returns_empty_array() {
+        let state = Rc::new(RefCell::new(ServerState::default()));
+        let mut client_state = ClientState::default();
+        client_state.transaction = Some(vec![]);
+        let result = Exec {}.execute(CommandSource::Client, &state, &mut client_state).await;
+        assert_eq!(result, RedisMessage::Array(vec![]));
+    }
+}

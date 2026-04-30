@@ -20,7 +20,7 @@ impl Get {
     pub fn execute(self, state: &ServerState) -> RedisMessage {
         match state.values.get(&self.key) {
             Some(entry) => {
-                if let Some(expiry) = entry.expiry {
+                if let Some(expiry) = entry.expiry_ms {
                     if expiry < current_time_ms() {
                         return RedisMessage::Null;
                     }
@@ -36,7 +36,7 @@ impl Get {
 mod tests {
     use super::Get;
     use crate::message::RedisMessage;
-    use crate::server::{EntryValue, ServerState};
+    use crate::server::{RdbEntry, ServerState};
 
     fn args(s: &[&str]) -> Vec<String> {
         s.iter().map(|s| s.to_string()).collect()
@@ -46,9 +46,9 @@ mod tests {
         let mut state = ServerState::default();
         state.values.insert(
             key.to_string(),
-            EntryValue {
+            RdbEntry {
                 value: value.to_string(),
-                expiry,
+                expiry_ms: expiry,
             },
         );
         state
