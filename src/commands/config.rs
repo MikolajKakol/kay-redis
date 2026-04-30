@@ -13,8 +13,8 @@ impl Config {
             bail!("ECHO requires a message");
         }
         Ok(Config {
-            action: args[0].clone(),
-            param: args[1].clone(),
+            action: args[1].clone(),
+            param: args[2].clone(),
         })
     }
 
