@@ -17,6 +17,7 @@ pub mod psync;
 pub mod replconf;
 pub mod rpush;
 pub mod set;
+pub mod subscribe;
 pub mod type_;
 pub mod wait;
 pub mod xadd;
