@@ -19,10 +19,20 @@ impl Config {
     }
 
     pub fn execute(self, state: &ServerState) -> RedisMessage {
-        RedisMessage::Array(vec![
-            RedisMessage::Bulk(self.param.clone()),
-            RedisMessage::Bulk(state.config.dbfilename.as_path().to_string_lossy().to_string()),
-        ])
+        match self.param.as_str() {
+            "dir" => RedisMessage::Array(vec![
+                RedisMessage::Bulk(self.param.clone()),
+                RedisMessage::Bulk(
+                    state
+                        .config
+                        .dir
+                        .as_path()
+                        .to_string_lossy()
+                        .to_string(),
+                ),
+            ]),
+            _ => RedisMessage::Error("unknown command".to_string()),
+        }
     }
 }
 
