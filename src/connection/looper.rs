@@ -36,7 +36,10 @@ pub async fn looper(config: ServerConfig) -> Result<()> {
 }
 
 async fn create_state(config: ServerConfig) -> ServerState {
-    let mut rdb = read_rdb(&config.dbfilename).await.unwrap_or_default();
+    let mut rdb = read_rdb(&config.dbfilename)
+        .await
+        .map_err(|e| println!("failed to parse {e}"))
+        .unwrap_or_default();
     let values = rdb.consume_entries();
     ServerState::new(config, values)
 }

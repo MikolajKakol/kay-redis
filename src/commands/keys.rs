@@ -15,7 +15,7 @@ impl Keys {
     }
 
     pub fn execute(self, state: &ServerState) -> RedisMessage {
-        RedisMessage::Array(state.values.keys().cloned().map(|k| RedisMessage::Bulk(k)).collect())
+        RedisMessage::Array(state.values.keys().map(|k| RedisMessage::Bulk(k.clone())).collect())
     }
 }
 
